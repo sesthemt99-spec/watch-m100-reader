@@ -16,9 +16,12 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.text.style.LineHeightSpan
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
@@ -51,7 +54,11 @@ class MainActivity : Activity() {
     private lateinit var pageView: PageView
     private lateinit var tvStatus: TextView
     private lateinit var filePanel: View
+    private lateinit var menuPanel: View
     private lateinit var tvPath: TextView
+    private lateinit var tvPct: TextView
+    private lateinit var tvLine: TextView
+    private lateinit var tvPara: TextView
     private lateinit var fileList: ListView
     private lateinit var prefs: SharedPreferences
 
@@ -64,14 +71,19 @@ class MainActivity : Activity() {
     private var busy = false
     private var rotationDeg = 0
     private var fontSp = 16f
+    private var lineDp = 4f
+    private var paraDp = 6f
     private var pendingBrowse = false
 
     private val files = ArrayList<File>()
     private var dir: File? = null
+    private var tocMode = false
+    private var chapters: List<TxtBook.Chapter> = emptyList()
+    private var chaptersPath: String? = null
 
     private val adapter = object : BaseAdapter() {
-        override fun getCount() = files.size
-        override fun getItem(p: Int): Any = files[p]
+        override fun getCount() = if (tocMode) chapters.size else files.size
+        override fun getItem(p: Int): Any = if (tocMode) chapters[p] else files[p]
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, cv: View?, parent: ViewGroup): View {
             val tv = (cv as? TextView) ?: TextView(this@MainActivity).apply {
@@ -80,10 +92,9 @@ class MainActivity : Activity() {
                 val d = (8 * resources.displayMetrics.density).toInt()
                 setPadding(d, d, d, d)
                 isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.MIDDLE
+                ellipsize = TextUtils.TruncateAt.END
             }
-            val f = files[p]
-            tv.text = if (f.isDirectory) "▸ ${f.name}" else "· ${f.name}"
+            tv.text = if (tocMode) chapters[p].title else files[p].let { if (it.isDirectory) "▸ ${it.name}" else "· ${it.name}" }
             return tv
         }
     }
@@ -98,15 +109,23 @@ class MainActivity : Activity() {
         pageView = findViewById(R.id.pageView)
         tvStatus = findViewById(R.id.tvStatus)
         filePanel = findViewById(R.id.filePanel)
+        menuPanel = findViewById(R.id.menuPanel)
         tvPath = findViewById(R.id.tvPath)
+        tvPct = findViewById(R.id.tvPct)
+        tvLine = findViewById(R.id.tvLine)
+        tvPara = findViewById(R.id.tvPara)
         fileList = findViewById(R.id.fileList)
 
         prefs = getSharedPreferences("reader", MODE_PRIVATE)
         fontSp = prefs.getFloat("font", 16f)
+        lineDp = prefs.getFloat("line", 4f)
+        paraDp = prefs.getFloat("para", 6f)
         rotationDeg = prefs.getInt("rot", 0)
 
         pageView.setTextSizeSp(fontSp)
+        pageView.setSpacing(lineDp, paraDp)
         pageView.tapListener = { left -> if (left) prevPage() else nextPage() }
+        pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
         findViewById<Button>(R.id.btnOpen).setOnClickListener { openBrowser() }
@@ -117,11 +136,29 @@ class MainActivity : Activity() {
             prefs.edit().putInt("rot", rotationDeg).apply()
             applyRotation()
         }
+        findViewById<Button>(R.id.btnMenu).setOnClickListener { showMenu() }
+        tvStatus.setOnClickListener { showMenu() }
+
+        findViewById<Button>(R.id.btnJumpBack).setOnClickListener { jumpPercent(-10) }
+        findViewById<Button>(R.id.btnJumpFwd).setOnClickListener { jumpPercent(10) }
+        findViewById<Button>(R.id.btnLineMinus).setOnClickListener { changeSpacing(-2f, 0f) }
+        findViewById<Button>(R.id.btnLinePlus).setOnClickListener { changeSpacing(2f, 0f) }
+        findViewById<Button>(R.id.btnParaMinus).setOnClickListener { changeSpacing(0f, -4f) }
+        findViewById<Button>(R.id.btnParaPlus).setOnClickListener { changeSpacing(0f, 4f) }
+        findViewById<Button>(R.id.btnToc).setOnClickListener { showToc() }
+        findViewById<Button>(R.id.btnMenuClose).setOnClickListener { menuPanel.visibility = View.GONE }
+
         findViewById<Button>(R.id.btnUp).setOnClickListener { browseUp() }
         findViewById<Button>(R.id.btnClose).setOnClickListener { filePanel.visibility = View.GONE }
 
         fileList.adapter = adapter
         fileList.setOnItemClickListener { _, _, pos, _ ->
+            if (tocMode) {
+                val ch = chapters[pos]
+                filePanel.visibility = View.GONE
+                loadChunk(ch.chunkIndex, ch.charOffset)
+                return@setOnItemClickListener
+            }
             val f = files[pos]
             if (f.isDirectory) showDir(f) else {
                 filePanel.visibility = View.GONE
@@ -134,6 +171,7 @@ class MainActivity : Activity() {
             if (r - l != oR - oL || b - t != oB - oT) container.post { applyRotation() }
         }
 
+        updateSpacingLabels()
         val last = prefs.getString("path", null)
         if (last != null) openFile(last, prefs.getLong("start", 0L), prefs.getInt("char", 0))
         else tvStatus.text = "열기 버튼으로 TXT 선택"
@@ -160,12 +198,15 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun panelOpen() = filePanel.visibility == View.VISIBLE || menuPanel.visibility == View.VISIBLE
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> { if (filePanel.visibility != View.VISIBLE) prevPage(); return true }
-            KeyEvent.KEYCODE_VOLUME_DOWN -> { if (filePanel.visibility != View.VISIBLE) nextPage(); return true }
-            KeyEvent.KEYCODE_BACK -> if (filePanel.visibility == View.VISIBLE) {
+            KeyEvent.KEYCODE_VOLUME_UP -> { if (!panelOpen()) prevPage(); return true }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> { if (!panelOpen()) nextPage(); return true }
+            KeyEvent.KEYCODE_BACK -> if (panelOpen()) {
                 filePanel.visibility = View.GONE
+                menuPanel.visibility = View.GONE
                 return true
             }
         }
@@ -194,6 +235,7 @@ class MainActivity : Activity() {
 
     private fun loadChunk(index: Int, target: Int) {
         val b = book ?: return
+        if (busy) return
         busy = true
         io.execute {
             val r = runCatching { b.loadChunk(index) }
@@ -204,6 +246,99 @@ class MainActivity : Activity() {
                     .onFailure { toast("읽기 실패") }
             }
         }
+    }
+
+    private fun currentBytePos(): Long {
+        val c = chunk ?: return 0L
+        val len = c.text.length.coerceAtLeast(1)
+        return c.start + (c.end - c.start) * pageView.currentCharOffset() / len
+    }
+
+    private fun currentPercent(): Double {
+        val b = book ?: return 0.0
+        return if (b.size > 0) currentBytePos() * 100.0 / b.size else 100.0
+    }
+
+    private fun jumpPercent(delta: Int) {
+        val b = book ?: return
+        if (busy || b.size <= 0) return
+        val target = (currentBytePos() + b.size * delta / 100).coerceIn(0L, b.size - 1)
+        busy = true
+        tvPct.text = "이동 중…"
+        io.execute {
+            val r = runCatching { b.loadChunk(b.indexForOffset(target)) }
+            main.post {
+                busy = false
+                if (b !== book) return@post
+                r.onSuccess { c ->
+                    chunk = c
+                    val span = (c.end - c.start).coerceAtLeast(1L)
+                    val off = ((target - c.start).coerceAtLeast(0L) * c.text.length / span).toInt()
+                    pageView.setContent(c.text, off.coerceIn(0, c.text.length))
+                    updateMenuPct()
+                }.onFailure { toast("이동 실패") }
+            }
+        }
+    }
+
+    private fun showMenu() {
+        if (book == null) { toast("먼저 파일을 여세요"); return }
+        updateMenuPct()
+        updateSpacingLabels()
+        menuPanel.visibility = View.VISIBLE
+    }
+
+    private fun updateMenuPct() {
+        tvPct.text = String.format(Locale.US, "%.1f%%", currentPercent())
+    }
+
+    private fun changeSpacing(dLine: Float, dPara: Float) {
+        lineDp = (lineDp + dLine).coerceIn(0f, 24f)
+        paraDp = (paraDp + dPara).coerceIn(0f, 40f)
+        prefs.edit().putFloat("line", lineDp).putFloat("para", paraDp).apply()
+        pageView.setSpacing(lineDp, paraDp)
+        updateSpacingLabels()
+    }
+
+    private fun updateSpacingLabels() {
+        tvLine.text = "줄간격 ${lineDp.toInt()}"
+        tvPara.text = "문단 ${paraDp.toInt()}"
+    }
+
+    private fun showToc() {
+        val b = book ?: return
+        val p = path ?: return
+        if (busy) return
+        if (chaptersPath == p) { openTocList(); return }
+        busy = true
+        toast("목차 검색 중…")
+        io.execute {
+            val r = runCatching { b.scanChapters() }
+            main.post {
+                busy = false
+                if (b !== book) return@post
+                r.onSuccess {
+                    chapters = it
+                    chaptersPath = p
+                    openTocList()
+                }.onFailure { toast("목차 검색 실패") }
+            }
+        }
+    }
+
+    private fun openTocList() {
+        menuPanel.visibility = View.GONE
+        if (chapters.isEmpty()) { toast("회차/챕터를 찾지 못했습니다"); return }
+        tocMode = true
+        tvPath.text = "목차 (${chapters.size})"
+        adapter.notifyDataSetChanged()
+        val c = chunk
+        val off = pageView.currentCharOffset()
+        val cur = if (c == null) 0 else chapters.indexOfLast {
+            it.chunkIndex < c.index || (it.chunkIndex == c.index && it.charOffset <= off)
+        }.coerceAtLeast(0)
+        fileList.setSelection(cur)
+        filePanel.visibility = View.VISIBLE
     }
 
     private fun openFile(p: String, start: Long, charOff: Int) {
@@ -225,6 +360,8 @@ class MainActivity : Activity() {
                     book = nb
                     chunk = c
                     path = p
+                    chapters = emptyList()
+                    chaptersPath = null
                     io.execute { old?.close() }
                     pageView.setContent(c.text, if (c.start == start) charOff else 0)
                     toast("${File(p).name} · ${nb.encodingName}")
@@ -276,6 +413,8 @@ class MainActivity : Activity() {
     }
 
     private fun showBrowser() {
+        menuPanel.visibility = View.GONE
+        tocMode = false
         val saved = prefs.getString("dir", null)?.let { File(it) }
         val start = saved?.takeIf { it.isDirectory }
             ?: File(Environment.getExternalStorageDirectory(), Environment.DIRECTORY_DOWNLOADS)
@@ -285,6 +424,7 @@ class MainActivity : Activity() {
 
     private fun showDir(d: File) {
         val list = d.listFiles() ?: run { toast("폴더를 읽을 수 없습니다"); return }
+        tocMode = false
         dir = d
         files.clear()
         list.filter { !it.name.startsWith(".") && (it.isDirectory || it.name.endsWith(".txt", true)) }
@@ -296,6 +436,7 @@ class MainActivity : Activity() {
     }
 
     private fun browseUp() {
+        if (tocMode) { filePanel.visibility = View.GONE; return }
         val p = dir?.parentFile
         if (p != null && p.listFiles() != null) showDir(p) else filePanel.visibility = View.GONE
     }
@@ -327,12 +468,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatus() {
-        val b = book ?: return
-        val c = chunk ?: return
-        val len = c.text.length.coerceAtLeast(1)
-        val pos = c.start + (c.end - c.start) * pageView.currentCharOffset() / len
-        val pct = if (b.size > 0) pos * 100.0 / b.size else 100.0
-        tvStatus.text = String.format(Locale.US, "%.1f%%  %d/%d", pct, pageView.page + 1, pageView.pageCount)
+        if (book == null || chunk == null) return
+        tvStatus.text = String.format(Locale.US, "%.1f%%  %d/%d", currentPercent(), pageView.page + 1, pageView.pageCount)
     }
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
@@ -341,6 +478,7 @@ class MainActivity : Activity() {
 class TxtBook(file: File) : Closeable {
 
     data class Chunk(val index: Int, val start: Long, val end: Long, val text: String)
+    data class Chapter(val title: String, val chunkIndex: Int, val charOffset: Int)
 
     private val raf = RandomAccessFile(file, "r")
     val size: Long = raf.length()
@@ -419,6 +557,28 @@ class TxtBook(file: File) : Closeable {
         var i = chunkStarts.size - 1
         while (i > 0 && chunkStarts[i] > target) i--
         return i
+    }
+
+    fun scanChapters(): List<Chapter> {
+        val out = ArrayList<Chapter>()
+        var i = 0
+        while (out.size < MAX_CHAPTERS) {
+            val c = try { loadChunk(i) } catch (e: IOException) { break }
+            val t = c.text
+            var pos = 0
+            while (pos < t.length) {
+                var e = t.indexOf('\n', pos)
+                if (e < 0) e = t.length
+                if (e - pos in 1..80) {
+                    val line = t.substring(pos, e).trim()
+                    if (line.length in 1..40 && CHAPTER.containsMatchIn(line)) out.add(Chapter(line, i, pos))
+                }
+                pos = e + 1
+            }
+            if (i + 1 >= chunkStarts.size) break
+            i++
+        }
+        return out
     }
 
     private fun appendNext(): Boolean {
@@ -502,29 +662,48 @@ class TxtBook(file: File) : Closeable {
         const val CHUNK = 32 * 1024
         private const val SCAN = 16 * 1024
         private const val MAX_SCAN = 4L * 1024 * 1024
+        private const val MAX_CHAPTERS = 3000
+        private val CHAPTER = Regex(
+            """^[\[(<【〈《「\s]*(제\s*\d+\s*[화장편부권회절]|\d+\s*[화장회](?![가-힣])|(chapter|chap\.|ch\.|episode|ep\.?)\s*\d+|프롤로그|에필로그|외전|prologue|epilogue)""",
+            RegexOption.IGNORE_CASE
+        )
     }
 }
 
 class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE0E0E0.toInt() }
-    private val pad = (6 * resources.displayMetrics.density).toInt()
+    private val density = resources.displayMetrics.density
+    private val pad = (6 * density).toInt()
     private var text = ""
     private var layout: StaticLayout? = null
     private val pageLines = ArrayList<Int>()
     private var pendingChar = 0
+    private var lineExtraPx = 4 * density
+    private var paraExtraPx = (6 * density).toInt()
 
     var page = 0
         private set
     val pageCount get() = pageLines.size.coerceAtLeast(1)
     var tapListener: ((Boolean) -> Unit)? = null
+    var longPressListener: (() -> Unit)? = null
     var pageChangedListener: (() -> Unit)? = null
+
+    private val paraSpan = LineHeightSpan { t, _, end, _, _, fm ->
+        if (paraExtraPx > 0 && end > 0 && t[end - 1] == '\n') {
+            fm.descent += paraExtraPx
+            fm.bottom += paraExtraPx
+        }
+    }
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             tapListener?.invoke(e.x < width / 2f)
             return true
+        }
+        override fun onLongPress(e: MotionEvent) {
+            longPressListener?.invoke()
         }
     })
 
@@ -535,6 +714,13 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     fun setTextSizeSp(sp: Float) {
         if (layout != null) pendingChar = currentCharOffset()
         paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        relayout()
+    }
+
+    fun setSpacing(lineDp: Float, paraDp: Float) {
+        if (layout != null) pendingChar = currentCharOffset()
+        lineExtraPx = lineDp * density
+        paraExtraPx = (paraDp * density).toInt()
         relayout()
     }
 
@@ -576,8 +762,10 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         val w = width - pad * 2
         val h = height - pad * 2
         if (w <= 0 || h <= 0) return
-        val l = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
-            .setLineSpacing(0f, 1.15f)
+        val sp = SpannableString(text)
+        if (text.isNotEmpty()) sp.setSpan(paraSpan, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        val l = StaticLayout.Builder.obtain(sp, 0, sp.length, paint, w)
+            .setLineSpacing(lineExtraPx, 1f)
             .setIncludePad(false)
             .build()
         layout = l
