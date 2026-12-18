@@ -641,15 +641,35 @@ class MainActivity : Activity() {
         val w = pageHolder.width
         val h = pageHolder.height
         if (w == 0 || h == 0) return
-        val rad = Math.toRadians(rotationDeg.toDouble())
-        val c = abs(cos(rad))
-        val sn = abs(sin(rad))
-        val swap = sn > c
+        val quarter = Math.round(rotationDeg / 90.0).toInt()
+        val swap = quarter % 2 != 0
         val bw = if (swap) h else w
         val bh = if (swap) w else h
-        val boxW = bw * c + bh * sn
-        val boxH = bw * sn + bh * c
-        val k = minOf(1.0, w / boxW, h / boxH).toFloat()
+        val residual = abs(rotationDeg - quarter * 90)
+        val rad = Math.toRadians(residual.toDouble())
+        val c = cos(rad)
+        val sn = sin(rad)
+        val base = pageView.basePad
+        var padX = base
+        var padY = base
+        val k: Float
+        if (residual in 1..5) {
+            k = 1f - 0.008f * residual
+            val det = c * c - sn * sn
+            val cw = (bw * c - bh * sn) / (k * det)
+            val ch = (bh * c - bw * sn) / (k * det)
+            val angleMargin = (residual * resources.displayMetrics.density).toInt()
+            padX = maxOf(base + angleMargin, Math.ceil((bw - cw) / 2.0).toInt() + 1)
+            padY = maxOf(base, Math.ceil((bh - ch) / 2.0).toInt() + 1)
+        } else if (residual > 5) {
+            val cw = (bw - 2 * base).toDouble()
+            val ch = (bh - 2 * base).toDouble()
+            val boxW = cw * c + ch * sn
+            val boxH = cw * sn + ch * c
+            k = minOf(1.0, (bw - 2 * base) / boxW, (bh - 2 * base) / boxH).toFloat()
+        } else {
+            k = 1f
+        }
         val lp = pageView.layoutParams as FrameLayout.LayoutParams
         if (lp.width != bw || lp.height != bh) {
             lp.width = bw
@@ -657,6 +677,7 @@ class MainActivity : Activity() {
             lp.gravity = Gravity.CENTER
             pageView.layoutParams = lp
         }
+        pageView.setContentPadding(padX, padY)
         pageView.pivotX = bw / 2f
         pageView.pivotY = bh / 2f
         pageView.rotation = rotationDeg.toFloat()
@@ -877,7 +898,9 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE0E0E0.toInt() }
     private val density = resources.displayMetrics.density
-    private val pad = (6 * density).toInt()
+    val basePad = (6 * density).toInt()
+    private var padX = basePad
+    private var padY = basePad
     private var text = ""
     private var layout: StaticLayout? = null
     private val pageLines = ArrayList<Int>()
@@ -927,6 +950,16 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         relayout()
     }
 
+    fun setContentPadding(px: Int, py: Int) {
+        val nx = maxOf(basePad, px)
+        val ny = maxOf(basePad, py)
+        if (nx == padX && ny == padY) return
+        if (layout != null) pendingChar = currentCharOffset()
+        padX = nx
+        padY = ny
+        relayout()
+    }
+
     fun setContent(t: String, target: Int) {
         text = t
         layout = null
@@ -962,8 +995,8 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     private fun relayout() {
-        val w = width - pad * 2
-        val h = height - pad * 2
+        val w = width - padX * 2
+        val h = height - padY * 2
         if (w <= 0 || h <= 0) return
         val sp = SpannableString(text)
         if (text.isNotEmpty()) sp.setSpan(paraSpan, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
@@ -998,8 +1031,8 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         val endLine = if (page + 1 < pageLines.size) pageLines[page + 1] else l.lineCount
         val top = l.getLineTop(first)
         canvas.save()
-        canvas.translate(pad.toFloat(), (pad - top).toFloat())
-        canvas.clipRect(0, top, width - pad * 2, l.getLineTop(endLine))
+        canvas.translate(padX.toFloat(), (padY - top).toFloat())
+        canvas.clipRect(0, top, width - padX * 2, l.getLineTop(endLine))
         l.draw(canvas)
         canvas.restore()
     }
