@@ -118,14 +118,14 @@
                 android:paddingBottom="4dp">
 
                 <ImageButton
-                    android:id="@+id/btnRotateCcw"
+                    android:id="@+id/btnRotateCw"
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:background="@android:color/transparent"
-                    android:contentDescription="반시계 방향 회전"
+                    android:contentDescription="시계 방향 회전"
                     android:padding="4dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_rotate_ccw" />
+                    android:src="@drawable/ic_rotate_cw" />
 
                 <TextView
                     android:id="@+id/tvStatus"
@@ -141,14 +141,14 @@
                     android:textSize="13sp" />
 
                 <ImageButton
-                    android:id="@+id/btnRotateCw"
+                    android:id="@+id/btnRotateCcw"
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:background="@android:color/transparent"
-                    android:contentDescription="시계 방향 회전"
+                    android:contentDescription="반시계 방향 회전"
                     android:padding="4dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_rotate_cw" />
+                    android:src="@drawable/ic_rotate_ccw" />
             </LinearLayout>
         </LinearLayout>
 
