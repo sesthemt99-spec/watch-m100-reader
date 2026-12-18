@@ -1,3 +1,8 @@
+[![Build APK](https://github.com/sesthemt99-spec/watch-m100-reader/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/sesthemt99-spec/watch-m100-reader/actions/workflows/build-apk.yml)
+[![Latest Release](https://img.shields.io/github/v/release/sesthemt99-spec/watch-m100-reader?include_prereleases&sort=date&display_name=release&label=Latest%20Release)](https://github.com/sesthemt99-spec/watch-m100-reader/releases/tag/latest)
+
+**📥 [최신 APK 다운로드 (Releases/latest)](https://github.com/sesthemt99-spec/watch-m100-reader/releases/tag/latest)**
+
 # Watch M100 Reader
 
 워치 M100 스마트워치용 개인 TXT 리더 앱입니다 (`minSdk 26`, Kotlin).
