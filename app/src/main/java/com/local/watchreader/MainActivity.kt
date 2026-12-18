@@ -2,6 +2,8 @@ package com.local.watchreader
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -75,6 +77,10 @@ class MainActivity : Activity() {
     private var paraDp = 6f
     private var pendingBrowse = false
 
+    private val updater by lazy { UpdateManager(applicationContext) }
+    private var updateBusy = false
+    private var pendingApk: File? = null
+
     private val files = ArrayList<File>()
     private var dir: File? = null
     private var tocMode = false
@@ -147,6 +153,11 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnParaPlus).setOnClickListener { changeSpacing(0f, 4f) }
         findViewById<Button>(R.id.btnToc).setOnClickListener { showToc() }
         findViewById<Button>(R.id.btnMenuClose).setOnClickListener { menuPanel.visibility = View.GONE }
+        findViewById<Button>(R.id.btnUpdate).setOnClickListener {
+            menuPanel.visibility = View.GONE
+            checkForUpdate(manual = true)
+        }
+        findViewById<Button>(R.id.btnOpen).setOnLongClickListener { checkForUpdate(manual = true); true }
 
         findViewById<Button>(R.id.btnUp).setOnClickListener { browseUp() }
         findViewById<Button>(R.id.btnClose).setOnClickListener { filePanel.visibility = View.GONE }
@@ -175,6 +186,8 @@ class MainActivity : Activity() {
         val last = prefs.getString("path", null)
         if (last != null) openFile(last, prefs.getLong("start", 0L), prefs.getInt("char", 0))
         else tvStatus.text = "열기 버튼으로 TXT 선택"
+
+        container.postDelayed({ checkForUpdate(manual = false) }, 3000)
     }
 
     override fun onResume() {
@@ -182,6 +195,98 @@ class MainActivity : Activity() {
         if (pendingBrowse && hasPermission()) {
             pendingBrowse = false
             showBrowser()
+        }
+        val apk = pendingApk
+        if (apk != null) {
+            pendingApk = null
+            if (canInstallPackages() && apk.exists()) installApk(apk)
+            else toast("설치 권한이 허용되지 않았습니다")
+        }
+    }
+
+    private fun checkForUpdate(manual: Boolean) {
+        if (updateBusy || isFinishing) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.getLong("updCheckedAt", 0L) < 12L * 60 * 60 * 1000) return
+        updateBusy = true
+        if (manual) toast("업데이트 확인 중…")
+        Thread {
+            val r = runCatching { updater.findUpdate() }
+            main.post {
+                updateBusy = false
+                if (isFinishing || isDestroyed) return@post
+                r.onSuccess { rel ->
+                    prefs.edit().putLong("updCheckedAt", now).apply()
+                    if (rel != null) promptUpdate(rel)
+                    else if (manual) toast("최신 버전입니다 (${runCatching { updater.currentVersionName() }.getOrDefault("?")})")
+                }.onFailure {
+                    if (manual) toast("업데이트 확인 실패: 네트워크를 확인하세요")
+                }
+            }
+        }.apply { isDaemon = true; name = "update-check" }.start()
+    }
+
+    private fun promptUpdate(rel: UpdateManager.Release) {
+        val current = runCatching { updater.currentVersionName() }.getOrDefault("?")
+        try {
+            AlertDialog.Builder(this)
+                .setTitle("새 버전 ${rel.versionName}")
+                .setMessage("현재 $current\n업데이트할까요?")
+                .setPositiveButton("업데이트") { _, _ -> downloadAndInstall(rel) }
+                .setNegativeButton("나중에", null)
+                .show()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun downloadAndInstall(rel: UpdateManager.Release) {
+        if (updateBusy) return
+        updateBusy = true
+        toast("업데이트 다운로드 중…")
+        Thread {
+            val r = runCatching {
+                val apk = updater.download(rel) { pct ->
+                    main.post { if (!isFinishing && pct >= 0) tvStatus.text = "업데이트 다운로드 $pct%" }
+                }
+                updater.verify(apk)?.let { msg -> apk.delete(); throw IOException(msg) }
+                apk
+            }
+            main.post {
+                updateBusy = false
+                if (isFinishing || isDestroyed) return@post
+                updateStatus()
+                r.onSuccess { installApk(it) }
+                    .onFailure { toast("업데이트 실패: ${it.message ?: "네트워크 오류"}") }
+            }
+        }.apply { isDaemon = true; name = "update-download" }.start()
+    }
+
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun installApk(apk: File) {
+        if (!canInstallPackages()) {
+            pendingApk = apk
+            toast("'알 수 없는 앱 설치'를 허용한 뒤 돌아와 주세요")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                pendingApk = null
+                toast("설치 권한 화면을 열 수 없습니다")
+            }
+            return
+        }
+        try {
+            val uri = ApkFileProvider.uriFor(this, apk)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, ApkFileProvider.APK_MIME)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            savePosition()
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            toast("설치 화면을 열 수 없습니다")
+        } catch (e: Exception) {
+            toast("설치 실패: ${e.message}")
         }
     }
 
