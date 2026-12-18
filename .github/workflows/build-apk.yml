@@ -64,19 +64,82 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
+      - name: Locate release APK
+        id: locate
+        run: |
+          set -euo pipefail
+          echo "Generated APK files:"
+          find app/build/outputs -type f -name "*.apk" -print
+          SRC=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name "*.apk" | sort | head -n 1)
+          if [ -z "$SRC" ]; then
+            echo "::error::No release APK found under app/build/outputs/apk/release"
+            exit 1
+          fi
+          echo "Release APK: $SRC"
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+
       - name: Verify signature and rename
         id: apk
+        env:
+          SRC: ${{ steps.locate.outputs.src }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
-          SRC=app/build/outputs/apk/release/app-release.apk
-          "$APKSIGNER" verify --print-certs "$SRC" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          set -uo pipefail
+
+          diagnose() {
+            echo "::group::Signing diagnostics"
+            if [ -s "$KEYSTORE_FILE" ]; then
+              echo "release.jks restored: $KEYSTORE_FILE ($(stat -c%s "$KEYSTORE_FILE") bytes)"
+              if keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+                echo "Keystore password and alias: OK"
+              else
+                echo "::error::KEYSTORE_PASSWORD or KEY_ALIAS does not match release.jks"
+              fi
+            else
+              echo "::error::release.jks was not restored (check KEYSTORE_BASE64)"
+            fi
+            if grep -q 'signingConfigs.getByName("release")' app/build.gradle.kts; then
+              echo "signingConfigs.release is connected in app/build.gradle.kts"
+            else
+              echo "::error::signingConfigs.release is not connected in app/build.gradle.kts"
+            fi
+            echo "::endgroup::"
+          }
+
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          if [ ! -x "$APKSIGNER" ]; then
+            APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          fi
+          echo "apksigner: $APKSIGNER"
+
+          if ! OUT=$("$APKSIGNER" verify --verbose --print-certs "$SRC" 2>&1); then
+            echo "$OUT"
+            echo "::error::apksigner verify failed for $SRC"
+            diagnose
+            exit 1
+          fi
+          echo "$OUT" | grep -E "Verified using|certificate DN|certificate SHA-256" || true
+
+          APK_SHA=$(echo "$OUT" | grep -oiE "certificate SHA-256 digest: [0-9a-f]{64}" | head -n 1 | awk '{print tolower($NF)}')
+          KEY_SHA=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>/dev/null \
+            | grep -E "^\s*SHA256:" | head -n 1 | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK cert SHA-256: ${APK_SHA:-unknown}"
+          echo "Key cert SHA-256: ${KEY_SHA:-unknown}"
+          if [ -z "$APK_SHA" ] || [ -z "$KEY_SHA" ] || [ "$APK_SHA" != "$KEY_SHA" ]; then
+            echo "::error::APK is not signed with the release keystore"
+            diagnose
+            exit 1
+          fi
+
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             NAME="watch-m100-reader-${GITHUB_REF_NAME}.apk"
           else
             NAME="watch-m100-reader-1.0.${GITHUB_RUN_NUMBER}.apk"
           fi
           mkdir -p dist
-          cp "$SRC" "dist/$NAME"
+          cp "$SRC" "dist/$NAME" || exit 1
+          echo "Standardized APK: dist/$NAME"
           echo "path=dist/$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact

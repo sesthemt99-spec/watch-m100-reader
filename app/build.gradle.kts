@@ -3,7 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val releaseKeystore: String? = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+val keystorePath: String? = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+val releaseKeystore: String? = keystorePath?.takeIf { file(it).exists() }
+if (keystorePath != null && releaseKeystore == null && System.getenv("CI") == "true") {
+    throw GradleException("KEYSTORE_FILE is set but release keystore was not found: $keystorePath")
+}
 val ciBuildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
