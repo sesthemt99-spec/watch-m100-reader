@@ -134,6 +134,15 @@ class MainActivity : Activity() {
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
+        val topBar = findViewById<View>(R.id.topBar)
+        val handleBar = findViewById<View>(R.id.handleBar)
+        topBar.visibility = View.GONE
+        findViewById<View>(R.id.topHandle).setOnClickListener {
+            val show = topBar.visibility != View.VISIBLE
+            topBar.visibility = if (show) View.VISIBLE else View.GONE
+            handleBar.alpha = if (show) 0.6f else 1f
+        }
+
         findViewById<Button>(R.id.btnOpen).setOnClickListener { openBrowser() }
         findViewById<Button>(R.id.btnSmaller).setOnClickListener { changeFont(-2f) }
         findViewById<Button>(R.id.btnBigger).setOnClickListener { changeFont(2f) }
@@ -291,6 +300,22 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         savePosition()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemUi() {
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
     override fun onDestroy() {
