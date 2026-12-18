@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -58,6 +59,8 @@ class MainActivity : Activity() {
 
     private lateinit var container: FrameLayout
     private lateinit var pageHolder: FrameLayout
+    private lateinit var btnFontWeight: Button
+    private var fontWeight = 1
     private lateinit var topBar: View
     private lateinit var topScrim: View
     private lateinit var handleBar: View
@@ -150,6 +153,8 @@ class MainActivity : Activity() {
 
         pageView.setTextSizeSp(fontSp)
         pageView.setSpacing(lineDp, paraDp)
+        fontWeight = prefs.getInt("fontWeight", 1).coerceIn(0, 2)
+        pageView.setFontWeight(fontWeight)
         pageView.tapListener = { left -> if (left) prevPage() else nextPage() }
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
@@ -180,6 +185,20 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnParaMinus).setOnClickListener { changeSpacing(0f, -4f) }
         findViewById<Button>(R.id.btnParaPlus).setOnClickListener { changeSpacing(0f, 4f) }
         findViewById<Button>(R.id.btnToc).setOnClickListener { showToc() }
+        btnFontWeight = findViewById(R.id.btnFontWeight)
+        updateFontWeightLabel()
+        btnFontWeight.setOnClickListener {
+            fontWeight = (fontWeight + 1) % 3
+            prefs.edit().putInt("fontWeight", fontWeight).apply()
+            pageView.setFontWeight(fontWeight)
+            updateFontWeightLabel()
+        }
+        findViewById<Button>(R.id.btnAngleReset).setOnClickListener {
+            rotationDeg = 0
+            prefs.edit().putInt("rot", 0).apply()
+            applyRotation()
+            showAngleBadge()
+        }
         findViewById<Button>(R.id.btnMenuClose).setOnClickListener { menuPanel.visibility = View.GONE }
         findViewById<Button>(R.id.btnUpdate).setOnClickListener {
             menuPanel.visibility = View.GONE
@@ -600,6 +619,14 @@ class MainActivity : Activity() {
         if (p != null && p.listFiles() != null) showDir(p) else filePanel.visibility = View.GONE
     }
 
+    private fun updateFontWeightLabel() {
+        btnFontWeight.text = when (fontWeight) {
+            0 -> "글꼴 보통"
+            2 -> "글꼴 굵게"
+            else -> "글꼴 중간"
+        }
+    }
+
     private fun normalizeAngle(deg: Int): Int = ((deg % 360) + 540) % 360 - 180
 
     private fun rotateBy(delta: Int) {
@@ -910,7 +937,38 @@ class TxtBook(file: File) : Closeable {
 
 class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE0E0E0.toInt() }
+    private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        color = 0xFFF5F5F5.toInt()
+        letterSpacing = 0.02f
+    }
+    private var weightLevel = 1
+
+    private fun applyWeight() {
+        when (weightLevel) {
+            0 -> {
+                paint.typeface = Typeface.SANS_SERIF
+                paint.style = Paint.Style.FILL
+                paint.strokeWidth = 0f
+            }
+            2 -> {
+                paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                paint.style = Paint.Style.FILL
+                paint.strokeWidth = 0f
+            }
+            else -> {
+                paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                paint.style = Paint.Style.FILL_AND_STROKE
+                paint.strokeWidth = paint.textSize * 0.03f
+            }
+        }
+    }
+
+    fun setFontWeight(level: Int) {
+        if (layout != null) pendingChar = currentCharOffset()
+        weightLevel = level.coerceIn(0, 2)
+        applyWeight()
+        relayout()
+    }
     private val density = resources.displayMetrics.density
     val basePad = (6 * density).toInt()
     private var padX = basePad
@@ -954,6 +1012,7 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     fun setTextSizeSp(sp: Float) {
         if (layout != null) pendingChar = currentCharOffset()
         paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        applyWeight()
         relayout()
     }
 
@@ -1015,7 +1074,7 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         val sp = SpannableString(text)
         if (text.isNotEmpty()) sp.setSpan(paraSpan, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         val l = StaticLayout.Builder.obtain(sp, 0, sp.length, paint, w)
-            .setLineSpacing(lineExtraPx, 1f)
+            .setLineSpacing(lineExtraPx, 1.06f)
             .setIncludePad(false)
             .build()
         layout = l
