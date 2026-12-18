@@ -3,13 +3,24 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Set keystore path
+        run: echo "KEYSTORE_FILE=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -29,12 +40,76 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Restore keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::GitHub Secret '$name' is not set."
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
 
-      - name: Upload APK
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Verify signature and rename
+        id: apk
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          SRC=app/build/outputs/apk/release/app-release.apk
+          "$APKSIGNER" verify --print-certs "$SRC" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            NAME="watch-m100-reader-${GITHUB_REF_NAME}.apk"
+          else
+            NAME="watch-m100-reader-1.0.${GITHUB_RUN_NUMBER}.apk"
+          fi
+          mkdir -p dist
+          cp "$SRC" "dist/$NAME"
+          echo "path=dist/$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: watch-m100-reader-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: watch-m100-reader-release
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.apk.outputs.path }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            gh release view "$TAG" > /dev/null 2>&1 || \
+              gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+          else
+            TAG="latest"
+            git tag -f "$TAG" "$GITHUB_SHA"
+            git push -f origin "refs/tags/$TAG"
+            gh release view "$TAG" > /dev/null 2>&1 || \
+              gh release create "$TAG" --title "Latest build" --prerelease \
+                --notes "main 브랜치 최신 자동 빌드"
+            gh release edit "$TAG" --notes "main 최신 자동 빌드: ${GITHUB_SHA::7} (run #${GITHUB_RUN_NUMBER})"
+            for old in $(gh release view "$TAG" --json assets -q '.assets[].name'); do
+              gh release delete-asset "$TAG" "$old" -y
+            done
+          fi
+          gh release upload "$TAG" "$APK" --clobber
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "${KEYSTORE_FILE:-$RUNNER_TEMP/release.jks}"
