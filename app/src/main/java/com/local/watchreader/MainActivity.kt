@@ -134,6 +134,15 @@ class MainActivity : Activity() {
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
+        val topBar = findViewById<View>(R.id.topBar)
+        val handleBar = findViewById<View>(R.id.handleBar)
+        topBar.visibility = View.GONE
+        findViewById<View>(R.id.topHandle).setOnClickListener {
+            val show = topBar.visibility != View.VISIBLE
+            topBar.visibility = if (show) View.VISIBLE else View.GONE
+            handleBar.alpha = if (show) 0.6f else 1f
+        }
+
         findViewById<Button>(R.id.btnOpen).setOnClickListener { openBrowser() }
         findViewById<Button>(R.id.btnSmaller).setOnClickListener { changeFont(-2f) }
         findViewById<Button>(R.id.btnBigger).setOnClickListener { changeFont(2f) }
