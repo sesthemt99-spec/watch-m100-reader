@@ -22,9 +22,9 @@
             <FrameLayout
                 android:id="@+id/topHandle"
                 android:layout_width="72dp"
-                android:layout_height="18dp"
+                android:layout_height="14dp"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="0dp"
                 android:clickable="true"
                 android:contentDescription="상단 메뉴 열기/닫기"
                 android:focusable="true">
@@ -33,7 +33,8 @@
                     android:id="@+id/handleBar"
                     android:layout_width="36dp"
                     android:layout_height="5dp"
-                    android:layout_gravity="center"
+                    android:layout_gravity="center_horizontal|top"
+                    android:layout_marginTop="3dp"
                     android:background="@drawable/handle_pill" />
             </FrameLayout>
 
@@ -119,22 +120,31 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <com.local.watchreader.PageView
-                android:id="@+id/pageView"
+            <FrameLayout
+                android:id="@+id/pageHolder"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:background="#000000" />
+                android:background="#000000"
+                android:clipChildren="true">
+
+                <com.local.watchreader.PageView
+                    android:id="@+id/pageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center"
+                    android:background="#000000" />
+            </FrameLayout>
 
             <LinearLayout
                 android:id="@+id/bottomBar"
                 android:layout_width="match_parent"
                 android:layout_height="30dp"
-                android:layout_marginBottom="2dp"
+                android:layout_marginBottom="0dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="26dp"
-                android:paddingEnd="26dp">
+                android:paddingStart="34dp"
+                android:paddingEnd="34dp">
 
                 <ImageButton
                     android:id="@+id/btnRotateCw"
@@ -427,5 +437,18 @@
                 android:divider="#333333"
                 android:dividerHeight="1px" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvAngleBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:visibility="gone" />
     </FrameLayout>
 </FrameLayout>
