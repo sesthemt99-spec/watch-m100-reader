@@ -58,6 +58,9 @@ class MainActivity : Activity() {
 
     private lateinit var container: FrameLayout
     private lateinit var pageHolder: FrameLayout
+    private lateinit var topBar: View
+    private lateinit var topScrim: View
+    private lateinit var handleBar: View
     private lateinit var tvAngleBadge: TextView
     private lateinit var pageView: PageView
     private lateinit var tvStatus: TextView
@@ -151,22 +154,20 @@ class MainActivity : Activity() {
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
-        val topBar = findViewById<View>(R.id.topBar)
-        val handleBar = findViewById<View>(R.id.handleBar)
-        topBar.visibility = View.GONE
-        findViewById<View>(R.id.topHandle).setOnClickListener {
-            val show = topBar.visibility != View.VISIBLE
-            topBar.visibility = if (show) View.VISIBLE else View.GONE
-            handleBar.alpha = if (show) 0.6f else 1f
-        }
+        topBar = findViewById(R.id.topBar)
+        topScrim = findViewById(R.id.topScrim)
+        handleBar = findViewById(R.id.handleBar)
+        setTopBar(false)
+        findViewById<View>(R.id.topHandle).setOnClickListener { setTopBar(topBar.visibility != View.VISIBLE) }
+        topScrim.setOnClickListener { setTopBar(false) }
 
-        findViewById<Button>(R.id.btnOpen).setOnClickListener { openBrowser() }
+        findViewById<Button>(R.id.btnOpen).setOnClickListener { setTopBar(false); openBrowser() }
         findViewById<Button>(R.id.btnSmaller).setOnClickListener { changeFont(-2f) }
         findViewById<Button>(R.id.btnBigger).setOnClickListener { changeFont(2f) }
         findViewById<Button>(R.id.btnRotate).setOnClickListener { rotateBy(90) }
         bindRotateButton(findViewById(R.id.btnRotateCw), 1)
         bindRotateButton(findViewById(R.id.btnRotateCcw), -1)
-        findViewById<Button>(R.id.btnMenu).setOnClickListener { showMenu() }
+        findViewById<Button>(R.id.btnMenu).setOnClickListener { setTopBar(false); showMenu() }
         tvStatus.setOnClickListener { showMenu() }
 
         findViewById<Button>(R.id.btnJumpBack).setOnClickListener { jumpPercent(-10) }
@@ -343,13 +344,23 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun setTopBar(show: Boolean) {
+        val v = if (show) View.VISIBLE else View.GONE
+        topBar.visibility = v
+        topScrim.visibility = v
+        handleBar.alpha = if (show) 0.6f else 1f
+    }
+
     private fun panelOpen() = filePanel.visibility == View.VISIBLE || menuPanel.visibility == View.VISIBLE
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> { if (!panelOpen()) prevPage(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN -> { if (!panelOpen()) nextPage(); return true }
-            KeyEvent.KEYCODE_BACK -> if (panelOpen()) {
+            KeyEvent.KEYCODE_BACK -> if (topBar.visibility == View.VISIBLE && !panelOpen()) {
+                setTopBar(false)
+                return true
+            } else if (panelOpen()) {
                 filePanel.visibility = View.GONE
                 menuPanel.visibility = View.GONE
                 return true
