@@ -134,23 +134,12 @@ class MainActivity : Activity() {
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
-        val topBar = findViewById<View>(R.id.topBar)
-        val handleBar = findViewById<View>(R.id.handleBar)
-        topBar.visibility = View.GONE
-        findViewById<View>(R.id.topHandle).setOnClickListener {
-            val show = topBar.visibility != View.VISIBLE
-            topBar.visibility = if (show) View.VISIBLE else View.GONE
-            handleBar.alpha = if (show) 0.6f else 1f
-        }
-
         findViewById<Button>(R.id.btnOpen).setOnClickListener { openBrowser() }
         findViewById<Button>(R.id.btnSmaller).setOnClickListener { changeFont(-2f) }
         findViewById<Button>(R.id.btnBigger).setOnClickListener { changeFont(2f) }
-        findViewById<Button>(R.id.btnRotate).setOnClickListener {
-            rotationDeg = (rotationDeg + 90) % 360
-            prefs.edit().putInt("rot", rotationDeg).apply()
-            applyRotation()
-        }
+        findViewById<Button>(R.id.btnRotate).setOnClickListener { rotateBy(90) }
+        findViewById<View>(R.id.btnRotateCcw).setOnClickListener { rotateBy(-90) }
+        findViewById<View>(R.id.btnRotateCw).setOnClickListener { rotateBy(90) }
         findViewById<Button>(R.id.btnMenu).setOnClickListener { showMenu() }
         tvStatus.setOnClickListener { showMenu() }
 
@@ -553,6 +542,15 @@ class MainActivity : Activity() {
         if (tocMode) { filePanel.visibility = View.GONE; return }
         val p = dir?.parentFile
         if (p != null && p.listFiles() != null) showDir(p) else filePanel.visibility = View.GONE
+    }
+
+    private fun rotateBy(delta: Int) {
+        rotationDeg = ((rotationDeg + delta) % 360 + 360) % 360
+        prefs.edit()
+            .putInt("rot", rotationDeg)
+            .putInt("rotDir", if (delta < 0) -1 else 1)
+            .apply()
+        applyRotation()
     }
 
     private fun applyRotation() {
