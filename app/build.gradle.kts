@@ -8,7 +8,22 @@ val releaseKeystore: String? = keystorePath?.takeIf { file(it).exists() }
 if (keystorePath != null && releaseKeystore == null && System.getenv("CI") == "true") {
     throw GradleException("KEYSTORE_FILE is set but release keystore was not found: $keystorePath")
 }
-val ciBuildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
+// 버전 규칙
+// - BASE_VERSION_CODE: 이미 배포된 가장 큰 versionCode (v1.0.0 = 7). 이 값보다 작아지지 않음.
+// - CI: versionCode = max(BASE_VERSION_CODE, GITHUB_RUN_NUMBER)
+//       versionName = 태그 빌드면 태그 버전(v 제거), 아니면 "1.0.<versionCode>"
+// - 로컬: versionCode = BASE_VERSION_CODE, versionName = "1.0.<versionCode>-local"
+val baseVersionCode = 7
+val baseVersionName = "1.0"
+val ciRunNumber: Int? = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val appVersionCode: Int = maxOf(baseVersionCode, ciRunNumber ?: baseVersionCode)
+val tagVersionName: String? = System.getenv("GITHUB_REF_NAME")
+    ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+    ?.removePrefix("v")
+    ?.takeIf { Regex("""\d+(\.\d+){1,3}""").matches(it) }
+val appVersionName: String = tagVersionName
+    ?: if (ciRunNumber != null) "$baseVersionName.$appVersionCode" else "$baseVersionName.$appVersionCode-local"
 
 android {
     namespace = "com.local.watchreader"
@@ -18,8 +33,8 @@ android {
         applicationId = "com.local.watchreader"
         minSdk = 26
         targetSdk = 34
-        versionCode = ciBuildNumber
-        versionName = "1.0.$ciBuildNumber"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {

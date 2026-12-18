@@ -15,6 +15,10 @@
     <!-- 화면 꺼짐 방지 (실제 동작: FLAG_KEEP_SCREEN_ON + 레이아웃 keepScreenOn) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- 앱 내 자동 업데이트 (GitHub Releases 확인/다운로드 및 설치) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:allowBackup="false"
         android:icon="@android:drawable/ic_menu_agenda"
@@ -42,5 +46,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- 업데이트 APK 공유용 FileProvider (외부 라이브러리 없이 자체 구현) -->
+        <provider
+            android:name=".ApkFileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

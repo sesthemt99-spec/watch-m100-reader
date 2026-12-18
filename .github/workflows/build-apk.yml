@@ -132,10 +132,16 @@ jobs:
             exit 1
           fi
 
+          META="$(dirname "$SRC")/output-metadata.json"
+          VC=$(jq -r '.elements[0].versionCode' "$META" 2>/dev/null)
+          VN=$(jq -r '.elements[0].versionName' "$META" 2>/dev/null)
+          [[ "$VC" =~ ^[0-9]+$ ]] || VC="$GITHUB_RUN_NUMBER"
+          [[ -n "$VN" && "$VN" != "null" ]] || VN="1.0.$VC"
+          echo "versionCode=$VC versionName=$VN"
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            NAME="watch-m100-reader-${GITHUB_REF_NAME}.apk"
+            NAME="watch-m100-reader-${GITHUB_REF_NAME}-vc${VC}.apk"
           else
-            NAME="watch-m100-reader-1.0.${GITHUB_RUN_NUMBER}.apk"
+            NAME="watch-m100-reader-${VN}-vc${VC}.apk"
           fi
           mkdir -p dist
           cp "$SRC" "dist/$NAME" || exit 1
