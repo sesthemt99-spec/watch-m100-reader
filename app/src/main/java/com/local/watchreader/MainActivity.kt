@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +28,7 @@ import android.text.style.LineHeightSpan
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -48,11 +50,15 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class MainActivity : Activity() {
 
     private lateinit var container: FrameLayout
-    private lateinit var rotRoot: FrameLayout
+    private lateinit var pageHolder: FrameLayout
+    private lateinit var tvAngleBadge: TextView
     private lateinit var pageView: PageView
     private lateinit var tvStatus: TextView
     private lateinit var filePanel: View
@@ -108,10 +114,21 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.also {
+                it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         setContentView(R.layout.activity_main)
 
         container = findViewById(R.id.container)
-        rotRoot = findViewById(R.id.rotRoot)
+        pageHolder = findViewById(R.id.pageHolder)
+        tvAngleBadge = findViewById(R.id.tvAngleBadge)
+        tvAngleBadge.background = GradientDrawable().apply {
+            setColor(0x99000000.toInt())
+            setStroke((1 * resources.displayMetrics.density).toInt(), 0x66FFFFFF)
+            cornerRadius = 14 * resources.displayMetrics.density
+        }
         pageView = findViewById(R.id.pageView)
         tvStatus = findViewById(R.id.tvStatus)
         filePanel = findViewById(R.id.filePanel)
@@ -126,7 +143,7 @@ class MainActivity : Activity() {
         fontSp = prefs.getFloat("font", 16f)
         lineDp = prefs.getFloat("line", 4f)
         paraDp = prefs.getFloat("para", 6f)
-        rotationDeg = prefs.getInt("rot", 0)
+        rotationDeg = normalizeAngle(prefs.getInt("rot", 0))
 
         pageView.setTextSizeSp(fontSp)
         pageView.setSpacing(lineDp, paraDp)
@@ -147,8 +164,8 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnSmaller).setOnClickListener { changeFont(-2f) }
         findViewById<Button>(R.id.btnBigger).setOnClickListener { changeFont(2f) }
         findViewById<Button>(R.id.btnRotate).setOnClickListener { rotateBy(90) }
-        findViewById<View>(R.id.btnRotateCcw).setOnClickListener { rotateBy(-90) }
-        findViewById<View>(R.id.btnRotateCw).setOnClickListener { rotateBy(90) }
+        bindRotateButton(findViewById(R.id.btnRotateCw), 1)
+        bindRotateButton(findViewById(R.id.btnRotateCcw), -1)
         findViewById<Button>(R.id.btnMenu).setOnClickListener { showMenu() }
         tvStatus.setOnClickListener { showMenu() }
 
@@ -185,8 +202,8 @@ class MainActivity : Activity() {
             }
         }
 
-        container.addOnLayoutChangeListener { _, l, t, r, b, oL, oT, oR, oB ->
-            if (r - l != oR - oL || b - t != oB - oT) container.post { applyRotation() }
+        pageHolder.addOnLayoutChangeListener { _, l, t, r, b, oL, oT, oR, oB ->
+            if (r - l != oR - oL || b - t != oB - oT) pageHolder.post { applyRotation() }
         }
 
         updateSpacingLabels()
@@ -569,33 +586,82 @@ class MainActivity : Activity() {
         if (p != null && p.listFiles() != null) showDir(p) else filePanel.visibility = View.GONE
     }
 
+    private fun normalizeAngle(deg: Int): Int = ((deg % 360) + 540) % 360 - 180
+
     private fun rotateBy(delta: Int) {
-        rotationDeg = ((rotationDeg + delta) % 360 + 360) % 360
+        rotationDeg = normalizeAngle(rotationDeg + delta)
         prefs.edit()
             .putInt("rot", rotationDeg)
             .putInt("rotDir", if (delta < 0) -1 else 1)
             .apply()
         applyRotation()
+        showAngleBadge()
+    }
+
+    private val hideAngleBadge = Runnable { tvAngleBadge.visibility = View.GONE }
+
+    private fun showAngleBadge() {
+        tvAngleBadge.text = if (rotationDeg > 0) "+$rotationDeg°" else "$rotationDeg°"
+        tvAngleBadge.visibility = View.VISIBLE
+        main.removeCallbacks(hideAngleBadge)
+        main.postDelayed(hideAngleBadge, 1000)
+    }
+
+    private var repeatDelta = 0
+    private val repeatRotate = object : Runnable {
+        override fun run() {
+            if (repeatDelta == 0) return
+            rotateBy(repeatDelta)
+            main.postDelayed(this, 60)
+        }
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun bindRotateButton(button: View, delta: Int) {
+        button.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    rotateBy(delta)
+                    repeatDelta = delta
+                    main.removeCallbacks(repeatRotate)
+                    main.postDelayed(repeatRotate, 400)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    repeatDelta = 0
+                    main.removeCallbacks(repeatRotate)
+                }
+            }
+            true
+        }
     }
 
     private fun applyRotation() {
-        val w = container.width
-        val h = container.height
+        val w = pageHolder.width
+        val h = pageHolder.height
         if (w == 0 || h == 0) return
-        val swap = rotationDeg % 180 != 0
-        val lw = if (swap) h else w
-        val lh = if (swap) w else h
-        val lp = rotRoot.layoutParams
-        if (lp.width != lw || lp.height != lh) {
-            lp.width = lw
-            lp.height = lh
-            rotRoot.layoutParams = lp
+        val rad = Math.toRadians(rotationDeg.toDouble())
+        val c = abs(cos(rad))
+        val sn = abs(sin(rad))
+        val swap = sn > c
+        val bw = if (swap) h else w
+        val bh = if (swap) w else h
+        val boxW = bw * c + bh * sn
+        val boxH = bw * sn + bh * c
+        val k = minOf(1.0, w / boxW, h / boxH).toFloat()
+        val lp = pageView.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != bw || lp.height != bh) {
+            lp.width = bw
+            lp.height = bh
+            lp.gravity = Gravity.CENTER
+            pageView.layoutParams = lp
         }
-        rotRoot.pivotX = lw / 2f
-        rotRoot.pivotY = lh / 2f
-        rotRoot.translationX = (w - lw) / 2f
-        rotRoot.translationY = (h - lh) / 2f
-        rotRoot.rotation = rotationDeg.toFloat()
+        pageView.pivotX = bw / 2f
+        pageView.pivotY = bh / 2f
+        pageView.rotation = rotationDeg.toFloat()
+        pageView.scaleX = k
+        pageView.scaleY = k
     }
 
     private fun changeFont(d: Float) {
