@@ -167,6 +167,9 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnRotate).setOnClickListener { rotateBy(90) }
         bindRotateButton(findViewById(R.id.btnRotateCw), 1)
         bindRotateButton(findViewById(R.id.btnRotateCcw), -1)
+        bindRotateButton(findViewById(R.id.hitRotateCw), 1)
+        bindRotateButton(findViewById(R.id.hitRotateCcw), -1)
+        findViewById<View>(R.id.hitTop).setOnClickListener { setTopBar(topBar.visibility != View.VISIBLE) }
         findViewById<Button>(R.id.btnMenu).setOnClickListener { setTopBar(false); showMenu() }
         tvStatus.setOnClickListener { showMenu() }
 
