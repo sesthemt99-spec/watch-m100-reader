@@ -17,7 +17,7 @@ env:
   APP_SLUG: watch-m100-reader
   # 에셋 전환용: 다음 정식 릴리스 1회 동안 기존 앱(-vc 이름만 인식)도 업데이트되도록
   # 기존 이름의 APK를 함께 올린다. 그 릴리스가 나간 뒤 "false"로 바꾼다.
-  LEGACY_VC_ASSET: "true"
+  LEGACY_VC_ASSET: "false"
 
 jobs:
   build:
