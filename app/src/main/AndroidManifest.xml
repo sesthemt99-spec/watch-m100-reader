@@ -50,7 +50,7 @@
         <!-- 업데이트 APK 공유용 FileProvider (외부 라이브러리 없이 자체 구현) -->
         <provider
             android:name=".ApkFileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:authorities="${applicationId}.update_files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

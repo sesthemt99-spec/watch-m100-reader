@@ -234,6 +234,7 @@ class MainActivity : Activity() {
         if (last != null) openFile(last, prefs.getLong("start", 0L), prefs.getInt("char", 0))
         else tvStatus.text = "열기 버튼으로 TXT 선택"
 
+        prefs.edit().remove("updCheckedAt").apply()
         container.postDelayed({ checkForUpdate(manual = false) }, 3000)
     }
 
@@ -247,27 +248,51 @@ class MainActivity : Activity() {
         if (apk != null) {
             pendingApk = null
             if (canInstallPackages() && apk.exists()) installApk(apk)
-            else toast("설치 권한이 허용되지 않았습니다")
+            else {
+                updater.fail(UpdateManager.ErrorCode.permissionDenied)
+                toast(updateMessage(UpdateManager.ErrorCode.permissionDenied))
+            }
+        } else if (!updateBusy) {
+            Thread { runCatching { updater.cleanup() } }.apply { isDaemon = true; name = "update-cleanup" }.start()
         }
+    }
+
+    private fun updateMessage(code: UpdateManager.ErrorCode, detail: String? = null): String = when (code) {
+        UpdateManager.ErrorCode.networkError -> "네트워크에 연결할 수 없습니다"
+        UpdateManager.ErrorCode.timeout -> "서버 응답 시간이 초과됐습니다"
+        UpdateManager.ErrorCode.httpError -> "서버 오류${detail?.let { " ($it)" } ?: ""}"
+        UpdateManager.ErrorCode.rateLimited -> "요청이 많아 잠시 후 다시 시도하세요${detail?.let { " ($it)" } ?: ""}"
+        UpdateManager.ErrorCode.parseError -> "릴리스 정보를 읽을 수 없습니다"
+        UpdateManager.ErrorCode.noUpdateAsset -> "새 버전에 설치 파일이 없습니다"
+        UpdateManager.ErrorCode.checksumMismatch -> "파일 검증(SHA-256)에 실패했습니다"
+        UpdateManager.ErrorCode.downloadIncomplete -> "다운로드가 완료되지 않았습니다. 다시 시도하면 이어받습니다"
+        UpdateManager.ErrorCode.storageError -> "저장 공간 오류"
+        UpdateManager.ErrorCode.invalidPackage -> "올바른 업데이트 파일이 아닙니다"
+        UpdateManager.ErrorCode.signatureMismatch -> "서명이 달라 업데이트할 수 없습니다(기존 앱 삭제 후 설치 필요)"
+        UpdateManager.ErrorCode.permissionDenied -> "설치 권한이 허용되지 않았습니다"
+        UpdateManager.ErrorCode.installerUnavailable -> "설치 화면을 열 수 없습니다"
     }
 
     private fun checkForUpdate(manual: Boolean) {
         if (updateBusy || isFinishing) return
         val now = System.currentTimeMillis()
-        if (!manual && now - prefs.getLong("updCheckedAt", 0L) < 12L * 60 * 60 * 1000) return
+        if (!manual && (now - updater.lastCheckAt() < 12L * 60 * 60 * 1000 || updater.cooldownRemainingMs() > 0)) return
         updateBusy = true
         if (manual) toast("업데이트 확인 중…")
         Thread {
-            val r = runCatching { updater.findUpdate() }
+            runCatching { updater.cleanup() }
+            val r = runCatching { updater.check() }
             main.post {
                 updateBusy = false
                 if (isFinishing || isDestroyed) return@post
                 r.onSuccess { rel ->
-                    prefs.edit().putLong("updCheckedAt", now).apply()
                     if (rel != null) promptUpdate(rel)
                     else if (manual) toast("최신 버전입니다 (${runCatching { updater.currentVersionName() }.getOrDefault("?")})")
-                }.onFailure {
-                    if (manual) toast("업데이트 확인 실패: 네트워크를 확인하세요")
+                }.onFailure { e ->
+                    if (manual) {
+                        val code = (e as? UpdateManager.UpdateException)?.code ?: UpdateManager.ErrorCode.networkError
+                        toast("업데이트 확인 실패: " + updateMessage(code, e.message))
+                    }
                 }
             }
         }.apply { isDaemon = true; name = "update-check" }.start()
@@ -280,7 +305,8 @@ class MainActivity : Activity() {
                 .setTitle("새 버전 ${rel.versionName}")
                 .setMessage("현재 $current\n업데이트할까요?")
                 .setPositiveButton("업데이트") { _, _ -> downloadAndInstall(rel) }
-                .setNegativeButton("나중에", null)
+                .setNegativeButton("나중에") { _, _ -> updater.reset() }
+                .setOnCancelListener { updater.reset() }
                 .show()
         } catch (_: Exception) {
         }
@@ -292,18 +318,19 @@ class MainActivity : Activity() {
         toast("업데이트 다운로드 중…")
         Thread {
             val r = runCatching {
-                val apk = updater.download(rel) { pct ->
+                updater.downloadAndVerify(rel) { pct ->
                     main.post { if (!isFinishing && pct >= 0) tvStatus.text = "업데이트 다운로드 $pct%" }
                 }
-                updater.verify(apk)?.let { msg -> apk.delete(); throw IOException(msg) }
-                apk
             }
             main.post {
                 updateBusy = false
                 if (isFinishing || isDestroyed) return@post
                 updateStatus()
                 r.onSuccess { installApk(it) }
-                    .onFailure { toast("업데이트 실패: ${it.message ?: "네트워크 오류"}") }
+                    .onFailure { e ->
+                        val code = (e as? UpdateManager.UpdateException)?.code ?: UpdateManager.ErrorCode.networkError
+                        toast("업데이트 실패: " + updateMessage(code, e.message))
+                    }
             }
         }.apply { isDaemon = true; name = "update-download" }.start()
     }
@@ -319,6 +346,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             } catch (e: Exception) {
                 pendingApk = null
+                updater.fail(UpdateManager.ErrorCode.permissionDenied)
                 toast("설치 권한 화면을 열 수 없습니다")
             }
             return
@@ -330,10 +358,10 @@ class MainActivity : Activity() {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             savePosition()
             startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            toast("설치 화면을 열 수 없습니다")
+            updater.onInstallLaunched()
         } catch (e: Exception) {
-            toast("설치 실패: ${e.message}")
+            updater.fail(UpdateManager.ErrorCode.installerUnavailable)
+            toast(updateMessage(UpdateManager.ErrorCode.installerUnavailable))
         }
     }
 

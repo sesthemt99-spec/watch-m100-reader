@@ -72,7 +72,7 @@ class ApkFileProvider : ContentProvider() {
     companion object {
         const val APK_MIME = "application/vnd.android.package-archive"
 
-        fun authority(context: Context) = "${context.packageName}.fileprovider"
+        fun authority(context: Context) = "${context.packageName}.update_files"
 
         private fun loadRoots(context: Context): Map<String, File> {
             val map = HashMap<String, File>()
