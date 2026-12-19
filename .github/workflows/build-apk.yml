@@ -13,13 +13,21 @@ concurrency:
   group: build-apk-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  APP_SLUG: watch-m100-reader
+  # 에셋 전환용: 다음 정식 릴리스 1회 동안 기존 앱(-vc 이름만 인식)도 업데이트되도록
+  # 기존 이름의 APK를 함께 올린다. 그 릴리스가 나간 뒤 "false"로 바꾼다.
+  LEGACY_VC_ASSET: "true"
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Set keystore path
-        run: echo "KEYSTORE_FILE=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+        run: |
+          echo "KEYSTORE_FILE=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_FILE=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,9 +67,10 @@ jobs:
 
       - name: Build signed release APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          # 시크릿 이름은 유지하고 규약 표준 이름(SIGNING_*)으로 매핑
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: Locate release APK
@@ -138,46 +147,94 @@ jobs:
           [[ "$VC" =~ ^[0-9]+$ ]] || VC="$GITHUB_RUN_NUMBER"
           [[ -n "$VN" && "$VN" != "null" ]] || VN="1.0.$VC"
           echo "versionCode=$VC versionName=$VN"
+          CHANNEL=none
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            NAME="watch-m100-reader-${GITHUB_REF_NAME}-vc${VC}.apk"
+            TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              CHANNEL=stable
+            elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(rc|beta)\.?[0-9]+$ ]]; then
+              CHANNEL=prerelease
+            else
+              echo "::error::Unsupported tag '$TAG' (use vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-beta.N or vX.Y.Z-rcN)"
+              exit 1
+            fi
+            NAME="${APP_SLUG}-${TAG}.apk"
           else
-            NAME="watch-m100-reader-${VN}-vc${VC}.apk"
+            TAG=""
+            NAME="${APP_SLUG}-${VN}.apk"
           fi
-          mkdir -p dist
+          echo "channel=$CHANNEL tag=${TAG:-none}"
+
+          rm -rf dist && mkdir -p dist
           cp "$SRC" "dist/$NAME" || exit 1
-          echo "Standardized APK: dist/$NAME"
-          echo "path=dist/$NAME" >> "$GITHUB_OUTPUT"
+          ( cd dist && sha256sum "$NAME" > "$NAME.sha256" ) || exit 1
+          echo "Contract assets: dist/$NAME + dist/$NAME.sha256"
+          cat "dist/$NAME.sha256"
+
+          LEGACY=""
+          if [ "$CHANNEL" = "stable" ] && [ "${LEGACY_VC_ASSET}" = "true" ]; then
+            LEGACY="${APP_SLUG}-${VN}-vc${VC}.apk"
+            cp "$SRC" "dist/$LEGACY" || exit 1
+            echo "Legacy transition asset: dist/$LEGACY"
+          fi
+
+          {
+            echo "channel=$CHANNEL"
+            echo "tag=$TAG"
+            echo "apk=$NAME"
+            echo "legacy=$LEGACY"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: watch-m100-reader-release
-          path: ${{ steps.apk.outputs.path }}
+          path: dist/
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        if: steps.apk.outputs.channel == 'stable' || steps.apk.outputs.channel == 'prerelease'
         env:
           GH_TOKEN: ${{ github.token }}
-          APK: ${{ steps.apk.outputs.path }}
+          TAG: ${{ steps.apk.outputs.tag }}
+          CHANNEL: ${{ steps.apk.outputs.channel }}
+          APK: ${{ steps.apk.outputs.apk }}
+          LEGACY: ${{ steps.apk.outputs.legacy }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
-            gh release view "$TAG" > /dev/null 2>&1 || \
-              gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            if [ "$CHANNEL" = "stable" ]; then
+              gh release edit "$TAG" --prerelease=false --latest
+            else
+              gh release edit "$TAG" --prerelease --latest=false
+            fi
+          elif [ "$CHANNEL" = "stable" ]; then
+            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag --latest
           else
-            TAG="latest"
-            git tag -f "$TAG" "$GITHUB_SHA"
-            git push -f origin "refs/tags/$TAG"
-            gh release view "$TAG" > /dev/null 2>&1 || \
-              gh release create "$TAG" --title "Latest build" --prerelease \
-                --notes "main 브랜치 최신 자동 빌드"
-            gh release edit "$TAG" --notes "main 최신 자동 빌드: ${GITHUB_SHA::7} (run #${GITHUB_RUN_NUMBER})"
-            for old in $(gh release view "$TAG" --json assets -q '.assets[].name'); do
-              gh release delete-asset "$TAG" "$old" -y
-            done
+            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag --prerelease --latest=false
           fi
-          gh release upload "$TAG" "$APK" --clobber
+
+          FILES=("dist/$APK" "dist/$APK.sha256")
+          [ -n "$LEGACY" ] && FILES+=("dist/$LEGACY")
+          gh release upload "$TAG" "${FILES[@]}" --clobber
+
+          # 업로드 검증: 에셋 쌍이 모두 있고 .sha256 이 실제 APK 해시와 일치해야 한다
+          NAMES=$(gh release view "$TAG" --json assets -q '.assets[].name')
+          for f in "$APK" "$APK.sha256" ${LEGACY:+"$LEGACY"}; do
+            if ! grep -qxF "$f" <<< "$NAMES"; then
+              echo "::error::Release asset missing: $f"
+              exit 1
+            fi
+          done
+          rm -rf verify && mkdir verify
+          gh release download "$TAG" -p "$APK.sha256" -D verify
+          REMOTE=$(grep -oE '[0-9a-f]{64}' "verify/$APK.sha256" | head -n 1)
+          LOCAL=$(sha256sum "dist/$APK" | awk '{print $1}')
+          echo "sha256 local=$LOCAL remote=$REMOTE"
+          if [ -z "$REMOTE" ] || [ "$REMOTE" != "$LOCAL" ]; then
+            echo "::error::checksumMismatch: uploaded .sha256 does not match APK"
+            exit 1
+          fi
 
       - name: Remove keystore
         if: always()
