@@ -285,9 +285,12 @@ class MainActivity : Activity() {
                     if (rel != null) promptUpdate(rel)
                     else if (manual) toast("최신 버전입니다 (${runCatching { updater.currentVersionName() }.getOrDefault("?")})")
                 }.onFailure { e ->
+                    val code = (e as? UpdateManager.UpdateException)?.code ?: UpdateManager.ErrorCode.networkError
+                    val detail = "[${code.name}] ${e.message ?: e.javaClass.simpleName}"
+                    android.util.Log.w("WatchUpdater", "check failed $detail")
                     if (manual) {
-                        val code = (e as? UpdateManager.UpdateException)?.code ?: UpdateManager.ErrorCode.networkError
-                        toast("업데이트 확인 실패: " + updateMessage(code, e.message))
+                        Toast.makeText(this, "업데이트 확인 실패: ${updateMessage(code)}\n$detail", Toast.LENGTH_LONG).show()
+                        tvStatus.text = detail
                     }
                 }
             }
@@ -326,7 +329,10 @@ class MainActivity : Activity() {
                 r.onSuccess { installApk(it) }
                     .onFailure { e ->
                         val code = (e as? UpdateManager.UpdateException)?.code ?: UpdateManager.ErrorCode.networkError
-                        toast("업데이트 실패: " + updateMessage(code, e.message))
+                        val detail = "[${code.name}] ${e.message ?: e.javaClass.simpleName}"
+                        android.util.Log.w("WatchUpdater", "download failed $detail")
+                        Toast.makeText(this, "업데이트 실패: ${updateMessage(code)}\n$detail", Toast.LENGTH_LONG).show()
+                        tvStatus.text = detail
                     }
             }
         }.apply { isDaemon = true; name = "update-download" }.start()
