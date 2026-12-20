@@ -105,7 +105,7 @@
                 android:id="@+id/zoneMid"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="30"
+                android:layout_weight="28"
                 android:clickable="true"
                 android:contentDescription="메뉴 열기" />
 
@@ -113,7 +113,7 @@
                 android:id="@+id/zoneBottom"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="35"
+                android:layout_weight="37"
                 android:clickable="true"
                 android:contentDescription="뒷장 넘기기" />
         </LinearLayout>
@@ -142,7 +142,7 @@
             android:layout_height="42dp"
             android:layout_gravity="bottom|center_horizontal"
             android:clickable="true"
-            android:contentDescription="진행률 (메뉴 열기)"
+            android:contentDescription="진행률 (뒷장 넘기기)"
             android:elevation="4dp" />
 
         <ScrollView

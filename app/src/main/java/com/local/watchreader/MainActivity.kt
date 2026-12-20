@@ -161,7 +161,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.zoneTop).setOnClickListener { prevPage() }
         findViewById<View>(R.id.zoneMid).setOnClickListener { showMenu() }
         findViewById<View>(R.id.zoneBottom).setOnClickListener { nextPage() }
-        findViewById<View>(R.id.hitStatus).setOnClickListener { showMenu() }
+        findViewById<View>(R.id.hitStatus).setOnClickListener { nextPage() }
 
         tvFontSize = findViewById(R.id.tvFontSize)
         updateFontSizeLabel()
