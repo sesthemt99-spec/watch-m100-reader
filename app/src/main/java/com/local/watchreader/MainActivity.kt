@@ -62,6 +62,15 @@ class MainActivity : Activity() {
     private lateinit var btnFontWeight: Button
     private var fontWeight = 1
     private lateinit var tvFontSize: TextView
+    private lateinit var tvClock: TextView
+    private val clockFormat = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+    private var clockRegistered = false
+    private val clockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_TIMEZONE_CHANGED) clockFormat.timeZone = java.util.TimeZone.getDefault()
+            updateClock()
+        }
+    }
     private lateinit var tvAngleBadge: TextView
     private lateinit var pageView: PageView
     private lateinit var tvStatus: TextView
@@ -165,6 +174,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.zoneBottom).setOnClickListener { nextPage() }
         findViewById<View>(R.id.hitStatus).setOnClickListener { nextPage() }
 
+        tvClock = findViewById(R.id.tvClock)
+        updateClock()
         tvFontSize = findViewById(R.id.tvFontSize)
         updateFontSizeLabel()
         findViewById<Button>(R.id.btnOpen).setOnClickListener { menuPanel.visibility = View.GONE; openBrowser() }
@@ -236,8 +247,22 @@ class MainActivity : Activity() {
         container.postDelayed({ checkForUpdate(manual = false) }, 3000)
     }
 
+    private fun updateClock() {
+        tvClock.text = clockFormat.format(java.util.Date())
+    }
+
     override fun onResume() {
         super.onResume()
+        clockFormat.timeZone = java.util.TimeZone.getDefault()
+        updateClock()
+        if (!clockRegistered) {
+            registerReceiver(clockReceiver, android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            })
+            clockRegistered = true
+        }
         if (pendingBrowse && hasPermission()) {
             pendingBrowse = false
             showBrowser()
@@ -372,6 +397,10 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        if (clockRegistered) {
+            runCatching { unregisterReceiver(clockReceiver) }
+            clockRegistered = false
+        }
         savePosition()
     }
 
