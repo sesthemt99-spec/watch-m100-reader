@@ -100,38 +100,14 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <!-- 3분할 투명 터치 영역: 위 = 앞장, 가운데 = 메뉴, 아래 = 뒷장 -->
-        <LinearLayout
-            android:id="@+id/tapZones"
+        <!-- 투명 터치 영역: 중앙 원 = 메뉴, 원 밖 위쪽 = 앞장, 원 밖 아래쪽 = 뒷장 -->
+        <View
+            android:id="@+id/tapArea"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:elevation="2dp"
-            android:orientation="vertical">
-
-            <View
-                android:id="@+id/zoneTop"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="35"
-                android:clickable="true"
-                android:contentDescription="앞장 넘기기" />
-
-            <View
-                android:id="@+id/zoneMid"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="28"
-                android:clickable="true"
-                android:contentDescription="메뉴 열기" />
-
-            <View
-                android:id="@+id/zoneBottom"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="37"
-                android:clickable="true"
-                android:contentDescription="뒷장 넘기기" />
-        </LinearLayout>
+            android:clickable="true"
+            android:contentDescription="페이지 넘기기 / 가운데 원: 메뉴"
+            android:elevation="2dp" />
 
         <!-- 좌·우 베젤 끝 세로 띠: 왼쪽 = 앞장, 오른쪽 = 뒷장 (시계 아래 ~ 하단 회전 버튼 위) -->
         <View
