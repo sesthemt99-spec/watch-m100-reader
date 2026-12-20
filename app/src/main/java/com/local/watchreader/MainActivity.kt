@@ -169,9 +169,7 @@ class MainActivity : Activity() {
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
-        findViewById<View>(R.id.zoneTop).setOnClickListener { prevPage() }
-        findViewById<View>(R.id.zoneMid).setOnClickListener { showMenu() }
-        findViewById<View>(R.id.zoneBottom).setOnClickListener { nextPage() }
+        bindTapArea(findViewById(R.id.tapArea))
         findViewById<View>(R.id.zoneLeftEdge).setOnClickListener { prevPage() }
         findViewById<View>(R.id.zoneRightEdge).setOnClickListener { nextPage() }
         findViewById<View>(R.id.hitStatus).setOnClickListener { nextPage() }
@@ -428,6 +426,29 @@ class MainActivity : Activity() {
         io.execute { b?.close() }
         io.shutdown()
         super.onDestroy()
+    }
+
+    /** 중앙 원(반지름 = 짧은 변의 15%) 안 탭 = 메뉴, 원 밖은 화면 중앙선 기준 위 = 앞장 / 아래 = 뒷장 */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun bindTapArea(area: View) {
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (panelOpen()) return true
+                val cx = area.width / 2f
+                val cy = area.height / 2f
+                val r = minOf(area.width, area.height) * 0.15f
+                val dx = e.x - cx
+                val dy = e.y - cy
+                when {
+                    dx * dx + dy * dy <= r * r -> showMenu()
+                    e.y < cy -> prevPage()
+                    else -> nextPage()
+                }
+                return true
+            }
+        })
+        area.setOnTouchListener { _, ev -> detector.onTouchEvent(ev); true }
     }
 
     private fun panelOpen() = filePanel.visibility == View.VISIBLE || menuPanel.visibility == View.VISIBLE
