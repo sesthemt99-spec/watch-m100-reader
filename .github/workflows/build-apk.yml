@@ -254,6 +254,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          NOTES="main 최신 자동 빌드 ${AUTO_TAG} (${GITHUB_SHA::7}, run #${GITHUB_RUN_NUMBER})"
 
           # 1) 빌드 태그 v<versionName>-vc<versionCode> 자동 생성·푸시 (이미 있으면 유지)
           if git ls-remote --exit-code --tags origin "refs/tags/$AUTO_TAG" > /dev/null 2>&1; then
@@ -267,37 +268,60 @@ jobs:
           git tag -f latest "$GITHUB_SHA"
           git push -f origin refs/tags/latest
 
-          # 3) latest 릴리스(prerelease: false, Latest 표시) 준비
-          NOTES="main 최신 자동 빌드 ${AUTO_TAG} (${GITHUB_SHA::7}, run #${GITHUB_RUN_NUMBER})"
-          if gh release view latest > /dev/null 2>&1; then
-            gh release edit latest --title "Latest build" --notes "$NOTES" --prerelease=false --latest
+          replace_apk() {  # $1 = release tag : 기존 APK(+.sha256) 삭제 후 새 APK 1개(+.sha256) 업로드
+            gh release view "$1" --json assets -q '.assets[].name' | while read -r old; do
+              case "$old" in
+                *.apk|*.apk.sha256) gh release delete-asset "$1" "$old" -y ;;
+              esac
+            done
+            gh release upload "$1" "dist/$APK" "dist/$APK.sha256" --clobber
+          }
+
+          # 3) 빌드 태그 릴리스 = /releases/latest 대상 (tag_name 이 vX.Y.Z 형식이라 기존 앱도 해석 가능)
+          if gh release view "$AUTO_TAG" > /dev/null 2>&1; then
+            gh release edit "$AUTO_TAG" --title "$AUTO_TAG" --notes "$NOTES" --prerelease=false --draft=false --latest
           else
-            gh release create latest --title "Latest build" --notes "$NOTES" --verify-tag --latest
+            gh release create "$AUTO_TAG" --title "$AUTO_TAG" --notes "$NOTES" --verify-tag --latest
           fi
+          replace_apk "$AUTO_TAG"
 
-          # 4) 기존 APK(및 짝 .sha256) 삭제 후 방금 서명·검증된 APK 1개만 업로드
-          gh release view latest --json assets -q '.assets[].name' | while read -r old; do
-            case "$old" in
-              *.apk|*.apk.sha256) gh release delete-asset latest "$old" -y ;;
-            esac
-          done
-          gh release upload latest "dist/$APK" "dist/$APK.sha256" --clobber
+          # 4) latest 태그 릴리스 = /releases/tags/latest (같은 APK 1개, Latest 표시는 빌드 태그 릴리스에)
+          if gh release view latest > /dev/null 2>&1; then
+            gh release edit latest --title "Latest build" --notes "$NOTES" --prerelease=false --draft=false --latest=false
+          else
+            gh release create latest --title "Latest build" --notes "$NOTES" --verify-tag --latest=false
+          fi
+          replace_apk latest
 
-          # 5) 업로드 검증: APK 정확히 1개, 해시(.sha256 / GitHub digest) 일치, prerelease=false
-          INFO=$(gh release view latest --json isPrerelease,assets)
-          APK_COUNT=$(jq '[.assets[] | select(.name | endswith(".apk"))] | length' <<< "$INFO")
+          # 5) 이전 자동 빌드 릴리스 정리 (태그는 유지, 정식 vX.Y.Z 릴리스는 건드리지 않음)
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            -q '.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-vc[0-9]+$")) | .tag_name' \
+            | while read -r t; do
+                if [ "$t" != "$AUTO_TAG" ]; then gh release delete "$t" -y; fi
+              done
+
+          # 6) 검증: 두 엔드포인트 모두 Draft/Pre-release 아님, APK 정확히 1개, 해시 일치
           LOCAL=$(sha256sum "dist/$APK" | awk '{print $1}')
-          DIGEST=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/latest" \
-            -q ".assets[] | select(.name == \"$APK\") | .digest" | sed 's/^sha256://')
+          check() {  # $1 = API path, $2 = 기대 tag_name
+            J=$(gh api "repos/${GITHUB_REPOSITORY}/$1")
+            TAGN=$(jq -r .tag_name <<< "$J"); DRAFT=$(jq .draft <<< "$J"); PRE=$(jq .prerelease <<< "$J")
+            APKS=$(jq -r '[.assets[] | select(.name | endswith(".apk"))] | length' <<< "$J")
+            NAME=$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].name' <<< "$J")
+            DIG=$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].digest // ""' <<< "$J" | sed 's/^sha256://')
+            echo "$1: tag_name=$TAGN draft=$DRAFT prerelease=$PRE apk_count=$APKS apk=$NAME digest=${DIG:-none}"
+            [ "$TAGN" = "$2" ] || { echo "::error::$1 tag_name=$TAGN (expected $2)"; exit 1; }
+            [ "$DRAFT" = "false" ] && [ "$PRE" = "false" ] || { echo "::error::$1 is draft/prerelease"; exit 1; }
+            [ "$APKS" = "1" ] || { echo "::error::$1 must have exactly 1 APK"; exit 1; }
+            [ "$NAME" = "$APK" ] || { echo "::error::$1 APK name $NAME != $APK"; exit 1; }
+            [ -z "$DIG" ] || [ "$DIG" = "$LOCAL" ] || { echo "::error::checksumMismatch on $1"; exit 1; }
+          }
+          check "releases/latest" "$AUTO_TAG"
+          check "releases/tags/latest" "latest"
           rm -rf verify && mkdir verify
-          gh release download latest -p "$APK.sha256" -D verify
+          gh release download "$AUTO_TAG" -p "$APK.sha256" -D verify
           REMOTE=$(grep -oE '[0-9a-f]{64}' "verify/$APK.sha256" | head -n 1)
-          echo "apk_count=$APK_COUNT prerelease=$(jq .isPrerelease <<< "$INFO")"
-          echo "sha256 local=$LOCAL sha256file=$REMOTE digest=${DIGEST:-none}"
-          if [ "$APK_COUNT" != "1" ]; then echo "::error::latest release must contain exactly 1 APK"; exit 1; fi
-          if [ "$(jq .isPrerelease <<< "$INFO")" != "false" ]; then echo "::error::latest release is still a prerelease"; exit 1; fi
-          if [ "$REMOTE" != "$LOCAL" ]; then echo "::error::checksumMismatch (.sha256)"; exit 1; fi
-          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$LOCAL" ]; then echo "::error::checksumMismatch (GitHub digest)"; exit 1; fi
+          echo "sha256 local=$LOCAL sha256file=$REMOTE"
+          [ "$REMOTE" = "$LOCAL" ] || { echo "::error::checksumMismatch (.sha256)"; exit 1; }
 
       - name: Remove keystore
         if: always()

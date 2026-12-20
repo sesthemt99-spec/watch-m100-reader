@@ -132,6 +132,7 @@ class UpdateManager(private val context: Context) {
 
     /** 실패 상태로 전이시키고 같은 코드의 예외를 돌려준다(throw 용). */
     fun fail(code: ErrorCode, message: String = code.name): UpdateException {
+        android.util.Log.w("WatchUpdater", "failed: $code - $message")
         transition(State.failed, code)
         return UpdateException(code, message)
     }
@@ -203,7 +204,7 @@ class UpdateManager(private val context: Context) {
             val json = try {
                 JSONObject(fetchLatestJson())
             } catch (e: JSONException) {
-                throw UpdateException(ErrorCode.parseError, "릴리스 정보 해석 실패")
+                throw UpdateException(ErrorCode.parseError, "JSON 해석 실패: ${e.message}")
             }
             store.edit().putLong(key("lastCheckAt"), System.currentTimeMillis()).apply()
             if (json.optBoolean("draft") || json.optBoolean("prerelease")) {
@@ -256,7 +257,7 @@ class UpdateManager(private val context: Context) {
                 remoteCode != null -> { sameVersion = true; false }
                 else -> {
                     val cmp = compareVersions(remoteName, currentVersionName())
-                        ?: throw UpdateException(ErrorCode.parseError, "버전 해석 실패: $tag")
+                        ?: throw UpdateException(ErrorCode.parseError, "버전 해석 실패: tag_name=$tag, apk=${pick.name}")
                     sameVersion = cmp == 0
                     cmp > 0
                 }
@@ -292,7 +293,7 @@ class UpdateManager(private val context: Context) {
             throw fail(e.code, e.message ?: e.code.name)
         } catch (e: Exception) {
             val code = mapException(e)
-            throw fail(code, e.message ?: code.name)
+            throw fail(code, "${e.javaClass.simpleName}: ${e.message ?: "-"}")
         }
     }
 
@@ -385,7 +386,7 @@ class UpdateManager(private val context: Context) {
             throw fail(e.code, e.message ?: e.code.name)
         } catch (e: Exception) {
             val code = mapException(e)
-            throw fail(code, e.message ?: code.name)
+            throw fail(code, "${e.javaClass.simpleName}: ${e.message ?: "-"}")
         }
 
         transition(State.verifying)

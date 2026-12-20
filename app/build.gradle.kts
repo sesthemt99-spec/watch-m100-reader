@@ -18,7 +18,8 @@ if (keystorePath != null && releaseKeystore == null && System.getenv("CI") == "t
 //       versionName = 태그 빌드면 태그 버전(v 제거, -rc.N / -beta.N / -rcN 허용), 아니면 "1.0.<versionCode>"
 // - 로컬: versionCode = BASE_VERSION_CODE, versionName = "1.0.<versionCode>-local"
 val baseVersionCode = 7
-val baseVersionName = "1.0"
+// 1.1: 이미 배포된 v1.1.0 앱이 main 빌드를 새 버전으로 인식하도록 1.1.<versionCode> 사용
+val baseVersionName = "1.1"
 val ciRunNumber: Int? = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 val appVersionCode: Int = maxOf(baseVersionCode, ciRunNumber ?: baseVersionCode)
 val tagVersionName: String? = System.getenv("GITHUB_REF_NAME")
