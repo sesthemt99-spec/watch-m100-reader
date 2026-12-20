@@ -60,7 +60,15 @@ class UpdateManager(private val context: Context) {
         val apkUrl: String,
         val apkSize: Long,
         val shaName: String,
-        val shaUrl: String?
+        val shaUrl: String?,
+        /** 에셋 이름의 -vc<코드> (없으면 null) */
+        val versionCode: Long? = null,
+        /** GitHub 에셋 digest 의 sha256 hex (없으면 null) */
+        val digestSha: String? = null,
+        /** 에셋 식별값(digest 또는 updated_at+size). 같은 버전이어도 바뀌면 업데이트 대상 */
+        val assetId: String? = null,
+        /** 같은 versionCode 재설치 허용(자산 교체로 인한 업데이트) */
+        val sameCodeReinstall: Boolean = false
     )
 
     companion object {
@@ -77,8 +85,9 @@ class UpdateManager(private val context: Context) {
         private const val MAX_COOLDOWN_MS = 6L * 60 * 60 * 1000
         private const val PART_MAX_AGE_MS = 24L * 60 * 60 * 1000
         private const val APK_MAX_AGE_MS = 6L * 60 * 60 * 1000
+        private val VC_SUFFIX = Regex("""-vc(\d+)\.apk$""", RegexOption.IGNORE_CASE)
         private val SHA_HEX = Regex("""\b([0-9a-fA-F]{64})\b""")
-        private val SEMVER = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-(rc|beta)\.?(\d+))?""", RegexOption.IGNORE_CASE)
+        private val SEMVER = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-(rc|beta)\.?(\d+))?""", RegexOption.IGNORE_CASE)
 
         private val TRANSITIONS: Map<State, Set<State>> = mapOf(
             State.idle to setOf(State.checking),
@@ -202,29 +211,81 @@ class UpdateManager(private val context: Context) {
             }
             val tag = json.optString("tag_name")
             if (tag.isBlank()) throw UpdateException(ErrorCode.parseError, "tag_name 없음")
-            val cmp = compareVersions(tag, currentVersionName())
-                ?: throw UpdateException(ErrorCode.parseError, "버전 해석 실패: $tag")
-            if (cmp <= 0) {
-                transition(State.upToDate); return null
-            }
-            val apkName = "$APP_SLUG-$tag.apk"
-            val shaName = "$apkName.sha256"
-            var apkUrl: String? = null
-            var apkSize = -1L
-            var shaUrl: String? = null
+
+            // 에셋 수집: .apk 후보와 .apk.sha256
+            data class Asset(val name: String, val url: String, val size: Long, val digest: String?, val updatedAt: String)
+            val apks = ArrayList<Asset>()
+            val shas = HashMap<String, String>()
             val assets = json.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val a = assets.optJSONObject(i) ?: continue
-                    when (a.optString("name")) {
-                        apkName -> { apkUrl = a.optString("browser_download_url"); apkSize = a.optLong("size", -1L) }
-                        shaName -> shaUrl = a.optString("browser_download_url")
+                    val name = a.optString("name")
+                    val url = a.optString("browser_download_url")
+                    when {
+                        name.endsWith(".apk.sha256", true) -> shas[name.removeSuffix(".sha256")] = url
+                        name.endsWith(".apk", true) && url.startsWith("https://") -> apks.add(
+                            Asset(
+                                name, url, a.optLong("size", -1L),
+                                a.optString("digest").takeIf { it.startsWith("sha256:") }
+                                    ?.removePrefix("sha256:")?.lowercase(Locale.ROOT),
+                                a.optString("updated_at")
+                            )
+                        )
                     }
                 }
             }
-            val url = apkUrl?.takeIf { it.startsWith("https://") }
-                ?: throw UpdateException(ErrorCode.noUpdateAsset, "$apkName 없음")
-            val rel = Release(tag, tag.removePrefix("v"), apkName, url, apkSize, shaName, shaUrl)
+            // 우선순위: -vc<코드>가 가장 큰 APK → 규약 이름(<slug>-<tag>.apk) → 첫 APK
+            val pick = apks.maxByOrNull { VC_SUFFIX.find(it.name)?.groupValues?.get(1)?.toLongOrNull() ?: -1L }
+                ?.takeIf { VC_SUFFIX.containsMatchIn(it.name) }
+                ?: apks.firstOrNull { it.name == "$APP_SLUG-$tag.apk" }
+                ?: apks.firstOrNull()
+                ?: throw UpdateException(ErrorCode.noUpdateAsset, "APK 없음")
+
+            val remoteCode = VC_SUFFIX.find(pick.name)?.groupValues?.get(1)?.toLongOrNull()
+            val remoteName = pick.name.removePrefix("$APP_SLUG-").replace(VC_SUFFIX, "")
+                .removeSuffix(".apk").removePrefix("v").takeIf { SEMVER.containsMatchIn(it) } ?: tag.removePrefix("v")
+            val assetId = pick.digest ?: "${pick.updatedAt}#${pick.size}"
+            val curCode = currentVersionCode()
+            val stored = store.getString(key("installedAssetId"), null)
+
+            val sameVersion: Boolean
+            val newer: Boolean = when {
+                remoteCode != null && remoteCode > curCode -> { sameVersion = false; true }
+                remoteCode != null && remoteCode < curCode -> { sameVersion = false; false }
+                remoteCode != null -> { sameVersion = true; false }
+                else -> {
+                    val cmp = compareVersions(remoteName, currentVersionName())
+                        ?: throw UpdateException(ErrorCode.parseError, "버전 해석 실패: $tag")
+                    sameVersion = cmp == 0
+                    cmp > 0
+                }
+            }
+            var reinstall = false
+            if (!newer && sameVersion) {
+                if (stored == null) {
+                    // 기준선 기록: 지금 설치본이 이 자산이라고 본다
+                    store.edit().putString(key("installedAssetId"), assetId).apply()
+                } else if (stored != assetId) {
+                    reinstall = true
+                }
+            }
+            if (!newer && !reinstall) {
+                transition(State.upToDate); return null
+            }
+            val rel = Release(
+                tag = tag,
+                versionName = remoteName,
+                apkName = pick.name,
+                apkUrl = pick.url,
+                apkSize = pick.size,
+                shaName = pick.name + ".sha256",
+                shaUrl = shas[pick.name],
+                versionCode = remoteCode,
+                digestSha = pick.digest,
+                assetId = assetId,
+                sameCodeReinstall = reinstall
+            )
             transition(State.available)
             return rel
         } catch (e: UpdateException) {
@@ -329,14 +390,14 @@ class UpdateManager(private val context: Context) {
 
         transition(State.verifying)
         try {
-            val expected = rel.shaUrl?.let { fetchSha(it) }
+            val expected = rel.shaUrl?.let { fetchSha(it) } ?: rel.digestSha
             val actual = sha256(apk)
             if (expected == null || !expected.equals(actual, ignoreCase = true)) {
                 apk.delete()
                 throw UpdateException(ErrorCode.checksumMismatch, "SHA-256 확인값 누락 또는 불일치")
             }
             shaFile.writeText("$expected  ${apk.name}\n")
-            verifyPackage(apk)?.let { code ->
+            verifyPackage(apk, rel.sameCodeReinstall)?.let { code ->
                 apk.delete(); shaFile.delete()
                 throw UpdateException(code, code.name)
             }
@@ -425,12 +486,14 @@ class UpdateManager(private val context: Context) {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun verifyPackage(apk: File): ErrorCode? {
+    private fun verifyPackage(apk: File, allowSameCode: Boolean): ErrorCode? {
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
         else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         val info = pm.getPackageArchiveInfo(apk.path, flags) ?: return ErrorCode.invalidPackage
         if (info.packageName != context.packageName) return ErrorCode.invalidPackage
-        if (codeOf(info) <= currentVersionCode()) return ErrorCode.invalidPackage
+        val code = codeOf(info)
+        val current = currentVersionCode()
+        if (code < current || (code == current && !allowSameCode)) return ErrorCode.invalidPackage
         val mine = signerHashes(pm.getPackageInfo(context.packageName, flags))
         val theirs = signerHashes(info)
         if (mine.isNotEmpty() && theirs.isNotEmpty() && mine != theirs) return ErrorCode.signatureMismatch
@@ -445,7 +508,8 @@ class UpdateManager(private val context: Context) {
     }
 
     /** 설치 화면을 띄운 뒤 호출 */
-    fun onInstallLaunched() {
+    fun onInstallLaunched(rel: Release?) {
+        rel?.assetId?.let { store.edit().putString(key("installedAssetId"), it).apply() }
         transition(State.idle)
     }
 
