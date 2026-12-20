@@ -104,10 +104,12 @@ class MainActivity : Activity() {
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, cv: View?, parent: ViewGroup): View {
             val tv = (cv as? TextView) ?: TextView(this@MainActivity).apply {
-                setTextColor(0xFFE0E0E0.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                val d = (8 * resources.displayMetrics.density).toInt()
-                setPadding(d, d, d, d)
+                setTextColor(0xFFF5F5F5.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                val dp = resources.displayMetrics.density
+                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+                minHeight = (48 * dp).toInt()
+                gravity = Gravity.CENTER_VERTICAL
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
