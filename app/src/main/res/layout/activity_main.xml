@@ -90,13 +90,15 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|center_horizontal"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="0dp"
             android:clickable="false"
             android:focusable="false"
+            android:fontFamily="sans-serif-medium"
             android:importantForAccessibility="no"
             android:includeFontPadding="false"
-            android:textColor="#99BDBDBD"
-            android:textSize="10sp" />
+            android:textColor="#E6F2F2F2"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <!-- 3분할 투명 터치 영역: 위 = 앞장, 가운데 = 메뉴, 아래 = 뒷장 -->
         <LinearLayout
