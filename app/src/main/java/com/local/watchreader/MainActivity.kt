@@ -172,6 +172,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.zoneTop).setOnClickListener { prevPage() }
         findViewById<View>(R.id.zoneMid).setOnClickListener { showMenu() }
         findViewById<View>(R.id.zoneBottom).setOnClickListener { nextPage() }
+        findViewById<View>(R.id.zoneLeftEdge).setOnClickListener { prevPage() }
+        findViewById<View>(R.id.zoneRightEdge).setOnClickListener { nextPage() }
         findViewById<View>(R.id.hitStatus).setOnClickListener { nextPage() }
 
         tvClock = findViewById(R.id.tvClock)
