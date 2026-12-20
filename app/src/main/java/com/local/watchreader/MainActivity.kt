@@ -90,6 +90,7 @@ class MainActivity : Activity() {
     private val updater by lazy { UpdateManager(applicationContext) }
     private var updateBusy = false
     private var pendingApk: File? = null
+    private var lastRelease: UpdateManager.Release? = null
 
     private val files = ArrayList<File>()
     private var dir: File? = null
@@ -310,6 +311,7 @@ class MainActivity : Activity() {
     private fun downloadAndInstall(rel: UpdateManager.Release) {
         if (updateBusy) return
         updateBusy = true
+        lastRelease = rel
         toast("업데이트 다운로드 중…")
         Thread {
             val r = runCatching {
@@ -353,7 +355,7 @@ class MainActivity : Activity() {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             savePosition()
             startActivity(intent)
-            updater.onInstallLaunched()
+            updater.onInstallLaunched(lastRelease)
         } catch (e: Exception) {
             updater.fail(UpdateManager.ErrorCode.installerUnavailable)
             toast(updateMessage(UpdateManager.ErrorCode.installerUnavailable))
