@@ -133,6 +133,29 @@
                 android:contentDescription="뒷장 넘기기" />
         </LinearLayout>
 
+        <!-- 좌·우 베젤 끝 세로 띠: 왼쪽 = 앞장, 오른쪽 = 뒷장 (시계 아래 ~ 하단 회전 버튼 위) -->
+        <View
+            android:id="@+id/zoneLeftEdge"
+            android:layout_width="32dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="44dp"
+            android:clickable="true"
+            android:contentDescription="앞장 넘기기"
+            android:elevation="3dp" />
+
+        <View
+            android:id="@+id/zoneRightEdge"
+            android:layout_width="32dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="44dp"
+            android:clickable="true"
+            android:contentDescription="뒷장 넘기기"
+            android:elevation="3dp" />
+
         <View
             android:id="@+id/hitRotateCw"
             android:layout_width="76dp"
