@@ -61,9 +61,7 @@ class MainActivity : Activity() {
     private lateinit var pageHolder: FrameLayout
     private lateinit var btnFontWeight: Button
     private var fontWeight = 1
-    private lateinit var topBar: View
-    private lateinit var topScrim: View
-    private lateinit var handleBar: View
+    private lateinit var tvFontSize: TextView
     private lateinit var tvAngleBadge: TextView
     private lateinit var pageView: PageView
     private lateinit var tvStatus: TextView
@@ -159,14 +157,14 @@ class MainActivity : Activity() {
         pageView.longPressListener = { showMenu() }
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
-        topBar = findViewById(R.id.topBar)
-        topScrim = findViewById(R.id.topScrim)
-        handleBar = findViewById(R.id.handleBar)
-        setTopBar(false)
-        findViewById<View>(R.id.topHandle).setOnClickListener { setTopBar(topBar.visibility != View.VISIBLE) }
-        topScrim.setOnClickListener { setTopBar(false) }
+        findViewById<View>(R.id.zoneTop).setOnClickListener { prevPage() }
+        findViewById<View>(R.id.zoneMid).setOnClickListener { showMenu() }
+        findViewById<View>(R.id.zoneBottom).setOnClickListener { nextPage() }
+        findViewById<View>(R.id.hitStatus).setOnClickListener { showMenu() }
 
-        findViewById<Button>(R.id.btnOpen).setOnClickListener { setTopBar(false); openBrowser() }
+        tvFontSize = findViewById(R.id.tvFontSize)
+        updateFontSizeLabel()
+        findViewById<Button>(R.id.btnOpen).setOnClickListener { menuPanel.visibility = View.GONE; openBrowser() }
         findViewById<Button>(R.id.btnSmaller).setOnClickListener { changeFont(-2f) }
         findViewById<Button>(R.id.btnBigger).setOnClickListener { changeFont(2f) }
         findViewById<Button>(R.id.btnRotate).setOnClickListener { rotateBy(90) }
@@ -174,9 +172,6 @@ class MainActivity : Activity() {
         bindRotateButton(findViewById(R.id.btnRotateCcw), -1)
         bindRotateButton(findViewById(R.id.hitRotateCw), 1)
         bindRotateButton(findViewById(R.id.hitRotateCcw), -1)
-        findViewById<View>(R.id.hitTop).setOnClickListener { setTopBar(topBar.visibility != View.VISIBLE) }
-        findViewById<Button>(R.id.btnMenu).setOnClickListener { setTopBar(false); showMenu() }
-        tvStatus.setOnClickListener { showMenu() }
 
         findViewById<Button>(R.id.btnJumpBack).setOnClickListener { jumpPercent(-10) }
         findViewById<Button>(R.id.btnJumpFwd).setOnClickListener { jumpPercent(10) }
@@ -394,23 +389,13 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun setTopBar(show: Boolean) {
-        val v = if (show) View.VISIBLE else View.GONE
-        topBar.visibility = v
-        topScrim.visibility = v
-        handleBar.alpha = if (show) 0.6f else 1f
-    }
-
     private fun panelOpen() = filePanel.visibility == View.VISIBLE || menuPanel.visibility == View.VISIBLE
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> { if (!panelOpen()) prevPage(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN -> { if (!panelOpen()) nextPage(); return true }
-            KeyEvent.KEYCODE_BACK -> if (topBar.visibility == View.VISIBLE && !panelOpen()) {
-                setTopBar(false)
-                return true
-            } else if (panelOpen()) {
+            KeyEvent.KEYCODE_BACK -> if (panelOpen()) {
                 filePanel.visibility = View.GONE
                 menuPanel.visibility = View.GONE
                 return true
@@ -488,14 +473,14 @@ class MainActivity : Activity() {
     }
 
     private fun showMenu() {
-        if (book == null) { toast("먼저 파일을 여세요"); return }
         updateMenuPct()
+        updateFontSizeLabel()
         updateSpacingLabels()
         menuPanel.visibility = View.VISIBLE
     }
 
     private fun updateMenuPct() {
-        tvPct.text = String.format(Locale.US, "%.1f%%", currentPercent())
+        tvPct.text = if (book == null) "--%" else String.format(Locale.US, "%.1f%%", currentPercent())
     }
 
     private fun changeSpacing(dLine: Float, dPara: Float) {
@@ -758,6 +743,11 @@ class MainActivity : Activity() {
         fontSp = (fontSp + d).coerceIn(10f, 40f)
         prefs.edit().putFloat("font", fontSp).apply()
         pageView.setTextSizeSp(fontSp)
+        updateFontSizeLabel()
+    }
+
+    private fun updateFontSizeLabel() {
+        tvFontSize.text = "글자 ${fontSp.toInt()}"
     }
 
     private fun updateStatus() {
