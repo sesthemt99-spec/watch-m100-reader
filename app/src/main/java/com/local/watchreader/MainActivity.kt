@@ -224,6 +224,26 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnClose).setOnClickListener { closeFilePanel() }
         searchRow = findViewById(R.id.searchRow)
         etSearch = findViewById(R.id.etSearch)
+        // 키보드 전체 화면(Extract UI) 모드 차단 + 작은 입력 모드 요청
+        etSearch.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+        // 전체 화면 테마에서는 adjustResize 가 무시될 수 있어, 키보드 높이만큼 목록 패널 아래 여백을 직접 늘린다
+        val panelBottomPad = filePanel.paddingBottom
+        filePanel.setOnApplyWindowInsetsListener { v, insets ->
+            val ime = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+            } else {
+                @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+            }
+            // 창이 이미 줄어든 경우(adjustResize 동작)에는 겹치는 만큼만 보정
+            val loc = IntArray(2)
+            v.getLocationOnScreen(loc)
+            val keyboardTop = v.rootView.height - ime
+            val overlap = if (ime > 0) (loc[1] + v.height - keyboardTop).coerceAtLeast(0) else 0
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, panelBottomPad + overlap)
+            insets
+        }
         etSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
