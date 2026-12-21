@@ -556,6 +556,7 @@
             android:visibility="gone">
 
             <LinearLayout
+                android:id="@+id/fileHeader"
                 android:layout_width="match_parent"
                 android:layout_height="36dp"
                 android:layout_marginBottom="4dp"
@@ -616,6 +617,9 @@
                     android:layout_weight="1"
                     android:background="#1E1E1E"
                     android:hint="소설 검색"
+                    android:cursorVisible="false"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
                     android:imeOptions="actionSearch|flagNoExtractUi|flagNoFullscreen"
                     android:importantForAutofill="no"
                     android:inputType="text|textFilter"
@@ -651,6 +655,266 @@
                 android:fadeScrollbars="false"
                 android:scrollbarSize="3dp"
                 android:scrollbarStyle="outsideInset" />
+
+            <!-- 앱 내 천지인 키패드 (시스템 키보드 대신) -->
+            <LinearLayout
+                android:id="@+id/kpPad"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginEnd="6dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="27dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/kpI"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㅣ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpDot"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="·"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="18sp" />
+                    <Button
+                        android:id="@+id/kpEu"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㅡ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpDel"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="#4A4A4A"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="⌫"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="27dp"
+                    android:layout_marginTop="3dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/kpG"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㄱㅋ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpN"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㄴㄹ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpD"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㄷㅌ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpClear"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="#4A4A4A"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="초기화"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="27dp"
+                    android:layout_marginTop="3dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/kpB"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㅂㅍ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpS"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㅅㅎ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpJ"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㅈㅊ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpClose"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="#4A4A4A"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="닫기"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="27dp"
+                    android:layout_marginTop="3dp"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1" />
+                    <Button
+                        android:id="@+id/kpO"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="ㅇㅁ"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="15sp" />
+                    <Button
+                        android:id="@+id/kpSpace"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#333333"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="0dp"
+                        android:singleLine="true"
+                        android:text="띄움"
+                        android:textAllCaps="false"
+                        android:textColor="#F5F5F5"
+                        android:textSize="12sp" />
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+            </LinearLayout>
         </LinearLayout>
 
         <TextView

@@ -106,6 +106,8 @@ class MainActivity : Activity() {
     private val allFiles = ArrayList<File>()
     private lateinit var searchRow: View
     private lateinit var etSearch: android.widget.EditText
+    private lateinit var kpPad: View
+    private val cjInput = CheonjiinInput()
     private var dir: File? = null
     private var tocMode = false
     private var chapters: List<TxtBook.Chapter> = emptyList()
@@ -126,6 +128,12 @@ class MainActivity : Activity() {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
+            val compact = ::kpPad.isInitialized && kpPad.visibility == View.VISIBLE
+            val dpx = resources.displayMetrics.density
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 17f else 19f)
+            tv.minHeight = ((if (compact) 40 else 54) * dpx).toInt()
+            val vp = ((if (compact) 8 else 13) * dpx).toInt()
+            tv.setPadding(tv.paddingLeft, vp, tv.paddingRight, vp)
             tv.text = if (tocMode) chapters[p].title else files[p].let { if (it.isDirectory) "▸ ${it.name}" else "· ${it.name}" }
             return tv
         }
@@ -250,10 +258,8 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: android.text.Editable?) { if (!tocMode) applyFileFilter() }
         })
         etSearch.setOnEditorActionListener { _, _, _ -> hideKeyboard(); true }
-        findViewById<Button>(R.id.btnSearchClear).setOnClickListener {
-            etSearch.setText("")
-            hideKeyboard()
-        }
+        findViewById<Button>(R.id.btnSearchClear).setOnClickListener { resetSearch(keepPad = true) }
+        setupKeypad()
 
         fileList.adapter = adapter
         fileList.setOnItemClickListener { _, _, pos, _ ->
@@ -511,6 +517,10 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_VOLUME_UP -> { if (!panelOpen()) prevPage(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN -> { if (!panelOpen()) nextPage(); return true }
             KeyEvent.KEYCODE_BACK -> if (panelOpen()) {
+                if (filePanel.visibility == View.VISIBLE && kpPad.visibility == View.VISIBLE) {
+                    showKeypad(false)
+                    return true
+                }
                 if (filePanel.visibility == View.VISIBLE) closeFilePanel()
                 menuPanel.visibility = View.GONE
                 return true
@@ -637,6 +647,8 @@ class MainActivity : Activity() {
         if (chapters.isEmpty()) { toast("회차/챕터를 찾지 못했습니다"); return }
         tocMode = true
         hideKeyboard()
+        cjInput.clear()
+        showKeypad(false)
         searchRow.visibility = View.GONE
         tvPath.text = "목차 (${chapters.size})"
         adapter.notifyDataSetChanged()
@@ -740,15 +752,15 @@ class MainActivity : Activity() {
             .forEach { allFiles.add(it) }
         tvPath.text = d.absolutePath
         searchRow.visibility = View.VISIBLE
-        if (etSearch.text.isNotEmpty()) etSearch.setText("") else applyFileFilter()
+        resetSearch(keepPad = false)
     }
 
     /** 검색어(대소문자 무시, 부분 일치)로 현재 폴더 목록 필터링 */
     private fun applyFileFilter() {
-        val q = etSearch.text.toString().trim().lowercase(Locale.ROOT)
+        val q = etSearch.text.toString()
         files.clear()
-        if (q.isEmpty()) files.addAll(allFiles)
-        else allFiles.filterTo(files) { it.name.lowercase(Locale.ROOT).contains(q) }
+        if (q.isBlank()) files.addAll(allFiles)
+        else allFiles.filterTo(files) { CheonjiinInput.matches(it.name, q) }
         adapter.notifyDataSetChanged()
         fileList.setSelection(0)
     }
@@ -761,8 +773,46 @@ class MainActivity : Activity() {
 
     private fun closeFilePanel() {
         hideKeyboard()
-        if (etSearch.text.isNotEmpty()) etSearch.setText("")
+        resetSearch(keepPad = false)
         filePanel.visibility = View.GONE
+    }
+
+    /** 검색어·천지인 입력 상태 초기화 */
+    private fun resetSearch(keepPad: Boolean) {
+        cjInput.clear()
+        if (!keepPad) showKeypad(false)
+        if (etSearch.text.isNotEmpty()) etSearch.setText("") else if (!tocMode) applyFileFilter()
+    }
+
+    private fun refreshSearchText() {
+        etSearch.setText(cjInput.text())
+    }
+
+    /** 패드가 열리면 헤더·검색줄·하단 여백을 줄여 목록이 1~2줄 이상 보이게 한다 */
+    private fun showKeypad(show: Boolean) {
+        kpPad.visibility = if (show) View.VISIBLE else View.GONE
+        val dp = resources.displayMetrics.density
+        findViewById<View>(R.id.fileHeader).layoutParams.height = ((if (show) 30 else 36) * dp).toInt()
+        searchRow.layoutParams.height = ((if (show) 36 else 44) * dp).toInt()
+        filePanel.setPadding(filePanel.paddingLeft, filePanel.paddingTop, filePanel.paddingRight, ((if (show) 8 else 18) * dp).toInt())
+        filePanel.requestLayout()
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun setupKeypad() {
+        kpPad = findViewById(R.id.kpPad)
+        etSearch.setOnClickListener { if (!tocMode) showKeypad(true) }
+        val vowels = mapOf(R.id.kpI to 'I', R.id.kpDot to 'D', R.id.kpEu to 'E')
+        for ((id, stroke) in vowels) findViewById<View>(id).setOnClickListener { cjInput.pressVowel(stroke); refreshSearchText() }
+        val consonants = listOf(R.id.kpG, R.id.kpN, R.id.kpD, R.id.kpB, R.id.kpS, R.id.kpJ, R.id.kpO)
+        consonants.forEachIndexed { key, id ->
+            findViewById<View>(id).setOnClickListener { cjInput.pressConsonant(key); refreshSearchText() }
+        }
+        findViewById<View>(R.id.kpSpace).setOnClickListener { cjInput.space(); refreshSearchText() }
+        findViewById<View>(R.id.kpDel).setOnClickListener { cjInput.backspace(); refreshSearchText() }
+        findViewById<View>(R.id.kpDel).setOnLongClickListener { resetSearch(keepPad = true); true }
+        findViewById<View>(R.id.kpClear).setOnClickListener { resetSearch(keepPad = true) }
+        findViewById<View>(R.id.kpClose).setOnClickListener { showKeypad(false) }
     }
 
     private fun browseUp() {
