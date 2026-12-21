@@ -665,6 +665,7 @@
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="8dp"
                 android:orientation="vertical"
+                android:paddingBottom="16dp"
                 android:visibility="gone">
 
                 <LinearLayout
@@ -679,6 +680,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -686,7 +688,7 @@
                         android:text="ㅣ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpDot"
                         android:layout_width="0dp"
@@ -694,6 +696,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -701,7 +704,7 @@
                         android:text="·"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="22sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpEu"
                         android:layout_width="0dp"
@@ -709,6 +712,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -716,13 +720,14 @@
                         android:text="ㅡ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpDel"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="#4A4A4A"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -730,22 +735,23 @@
                         android:text="⌫"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="27dp"
-                    android:layout_marginTop="3dp"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/kpG"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -753,14 +759,15 @@
                         android:text="ㄱㅋ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpN"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -768,14 +775,15 @@
                         android:text="ㄴㄹ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpD"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -783,13 +791,14 @@
                         android:text="ㄷㅌ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpClear"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="#4A4A4A"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -797,22 +806,23 @@
                         android:text="초기화"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="11sp" />
+                        android:textSize="17sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="27dp"
-                    android:layout_marginTop="3dp"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/kpB"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -820,14 +830,15 @@
                         android:text="ㅂㅍ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpS"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -835,14 +846,15 @@
                         android:text="ㅅㅎ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpJ"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -850,13 +862,14 @@
                         android:text="ㅈㅊ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpClose"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="#4A4A4A"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -864,27 +877,28 @@
                         android:text="닫기"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="12sp" />
+                        android:textSize="17sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="27dp"
-                    android:layout_marginTop="3dp"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
                     <View
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1" />
                     <Button
                         android:id="@+id/kpO"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -892,14 +906,15 @@
                         android:text="ㅇㅁ"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="15sp" />
+                        android:textSize="17sp" />
                     <Button
                         android:id="@+id/kpSpace"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="#333333"
+                        android:includeFontPadding="false"
                         android:minWidth="0dp"
                         android:minHeight="0dp"
                         android:padding="0dp"
@@ -907,13 +922,12 @@
                         android:text="띄움"
                         android:textAllCaps="false"
                         android:textColor="#F5F5F5"
-                        android:textSize="12sp" />
+                        android:textSize="17sp" />
                     <View
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1" />
                 </LinearLayout>
-
             </LinearLayout>
         </LinearLayout>
 
