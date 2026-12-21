@@ -103,6 +103,9 @@ class MainActivity : Activity() {
     private var lastRelease: UpdateManager.Release? = null
 
     private val files = ArrayList<File>()
+    private val allFiles = ArrayList<File>()
+    private lateinit var searchRow: View
+    private lateinit var etSearch: android.widget.EditText
     private var dir: File? = null
     private var tocMode = false
     private var chapters: List<TxtBook.Chapter> = emptyList()
@@ -115,10 +118,10 @@ class MainActivity : Activity() {
         override fun getView(p: Int, cv: View?, parent: ViewGroup): View {
             val tv = (cv as? TextView) ?: TextView(this@MainActivity).apply {
                 setTextColor(0xFFF5F5F5.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
                 val dp = resources.displayMetrics.density
-                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
-                minHeight = (48 * dp).toInt()
+                setPadding((12 * dp).toInt(), (13 * dp).toInt(), (12 * dp).toInt(), (13 * dp).toInt())
+                minHeight = (54 * dp).toInt()
                 gravity = Gravity.CENTER_VERTICAL
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
@@ -218,19 +221,31 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnOpen).setOnLongClickListener { checkForUpdate(manual = true); true }
 
         findViewById<Button>(R.id.btnUp).setOnClickListener { browseUp() }
-        findViewById<Button>(R.id.btnClose).setOnClickListener { filePanel.visibility = View.GONE }
+        findViewById<Button>(R.id.btnClose).setOnClickListener { closeFilePanel() }
+        searchRow = findViewById(R.id.searchRow)
+        etSearch = findViewById(R.id.etSearch)
+        etSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { if (!tocMode) applyFileFilter() }
+        })
+        etSearch.setOnEditorActionListener { _, _, _ -> hideKeyboard(); true }
+        findViewById<Button>(R.id.btnSearchClear).setOnClickListener {
+            etSearch.setText("")
+            hideKeyboard()
+        }
 
         fileList.adapter = adapter
         fileList.setOnItemClickListener { _, _, pos, _ ->
             if (tocMode) {
                 val ch = chapters[pos]
-                filePanel.visibility = View.GONE
+                closeFilePanel()
                 loadChunk(ch.chunkIndex, ch.charOffset)
                 return@setOnItemClickListener
             }
             val f = files[pos]
             if (f.isDirectory) showDir(f) else {
-                filePanel.visibility = View.GONE
+                closeFilePanel()
                 prefs.edit().putString("dir", f.parent).apply()
                 openFile(f.absolutePath, 0L, 0)
             }
@@ -476,7 +491,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_VOLUME_UP -> { if (!panelOpen()) prevPage(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN -> { if (!panelOpen()) nextPage(); return true }
             KeyEvent.KEYCODE_BACK -> if (panelOpen()) {
-                filePanel.visibility = View.GONE
+                if (filePanel.visibility == View.VISIBLE) closeFilePanel()
                 menuPanel.visibility = View.GONE
                 return true
             }
@@ -601,6 +616,8 @@ class MainActivity : Activity() {
         menuPanel.visibility = View.GONE
         if (chapters.isEmpty()) { toast("회차/챕터를 찾지 못했습니다"); return }
         tocMode = true
+        hideKeyboard()
+        searchRow.visibility = View.GONE
         tvPath.text = "목차 (${chapters.size})"
         adapter.notifyDataSetChanged()
         val c = chunk
@@ -697,19 +714,41 @@ class MainActivity : Activity() {
         val list = d.listFiles() ?: run { toast("폴더를 읽을 수 없습니다"); return }
         tocMode = false
         dir = d
-        files.clear()
+        allFiles.clear()
         list.filter { !it.name.startsWith(".") && (it.isDirectory || it.name.endsWith(".txt", true)) }
             .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) }))
-            .forEach { files.add(it) }
+            .forEach { allFiles.add(it) }
         tvPath.text = d.absolutePath
+        searchRow.visibility = View.VISIBLE
+        if (etSearch.text.isNotEmpty()) etSearch.setText("") else applyFileFilter()
+    }
+
+    /** 검색어(대소문자 무시, 부분 일치)로 현재 폴더 목록 필터링 */
+    private fun applyFileFilter() {
+        val q = etSearch.text.toString().trim().lowercase(Locale.ROOT)
+        files.clear()
+        if (q.isEmpty()) files.addAll(allFiles)
+        else allFiles.filterTo(files) { it.name.lowercase(Locale.ROOT).contains(q) }
         adapter.notifyDataSetChanged()
         fileList.setSelection(0)
     }
 
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.hideSoftInputFromWindow(etSearch.windowToken, 0)
+        etSearch.clearFocus()
+    }
+
+    private fun closeFilePanel() {
+        hideKeyboard()
+        if (etSearch.text.isNotEmpty()) etSearch.setText("")
+        filePanel.visibility = View.GONE
+    }
+
     private fun browseUp() {
-        if (tocMode) { filePanel.visibility = View.GONE; return }
+        if (tocMode) { closeFilePanel(); return }
         val p = dir?.parentFile
-        if (p != null && p.listFiles() != null) showDir(p) else filePanel.visibility = View.GONE
+        if (p != null && p.listFiles() != null) showDir(p) else closeFilePanel()
     }
 
     private fun updateFontWeightLabel() {
