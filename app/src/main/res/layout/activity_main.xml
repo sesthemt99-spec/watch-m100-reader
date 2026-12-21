@@ -109,7 +109,7 @@
             android:contentDescription="페이지 넘기기 / 가운데 원: 메뉴"
             android:elevation="2dp" />
 
-        <!-- 좌·우 베젤 끝 세로 띠: 왼쪽 = 앞장, 오른쪽 = 뒷장 (시계 아래 ~ 하단 회전 버튼 위) -->
+        <!-- 좌·우 베젤 끝 투명 세로 띠: 탭 = 집중 모드 토글(시계·진행률·회전 버튼 숨김/복구), 표시 없음 -->
         <View
             android:id="@+id/zoneLeftEdge"
             android:layout_width="32dp"
@@ -117,8 +117,8 @@
             android:layout_gravity="start"
             android:layout_marginTop="18dp"
             android:layout_marginBottom="44dp"
+            android:background="@null"
             android:clickable="true"
-            android:contentDescription="앞장 넘기기"
             android:elevation="3dp" />
 
         <View
@@ -128,8 +128,8 @@
             android:layout_gravity="end"
             android:layout_marginTop="18dp"
             android:layout_marginBottom="44dp"
+            android:background="@null"
             android:clickable="true"
-            android:contentDescription="뒷장 넘기기"
             android:elevation="3dp" />
 
         <View

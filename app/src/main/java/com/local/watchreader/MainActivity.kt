@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private var fontWeight = 1
     private lateinit var tvFontSize: TextView
     private lateinit var tvClock: TextView
+    private var focusMode = false
     private val clockFormat = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
     private var clockRegistered = false
     private val clockReceiver = object : android.content.BroadcastReceiver() {
@@ -170,12 +171,13 @@ class MainActivity : Activity() {
         pageView.pageChangedListener = { updateStatus(); savePosition() }
 
         bindTapArea(findViewById(R.id.tapArea))
-        findViewById<View>(R.id.zoneLeftEdge).setOnClickListener { prevPage() }
-        findViewById<View>(R.id.zoneRightEdge).setOnClickListener { nextPage() }
+        findViewById<View>(R.id.zoneLeftEdge).setOnClickListener { setFocusMode(!focusMode) }
+        findViewById<View>(R.id.zoneRightEdge).setOnClickListener { setFocusMode(!focusMode) }
         findViewById<View>(R.id.hitStatus).setOnClickListener { nextPage() }
 
         tvClock = findViewById(R.id.tvClock)
         updateClock()
+        setFocusMode(prefs.getBoolean("focusMode", false), save = false)
         tvFontSize = findViewById(R.id.tvFontSize)
         updateFontSizeLabel()
         findViewById<Button>(R.id.btnOpen).setOnClickListener { menuPanel.visibility = View.GONE; openBrowser() }
@@ -426,6 +428,22 @@ class MainActivity : Activity() {
         io.execute { b?.close() }
         io.shutdown()
         super.onDestroy()
+    }
+
+    /**
+     * 집중 모드: 시계·하단 진행률·하단 회전 버튼을 숨긴다.
+     * INVISIBLE 로 자리를 유지해 본문 크기·줄바꿈이 바뀌지 않게 하고,
+     * 회전 버튼 터치 영역은 GONE 으로 꺼서 그 자리 탭은 페이지 넘기기로 동작한다.
+     */
+    private fun setFocusMode(on: Boolean, save: Boolean = true) {
+        focusMode = on
+        val shown = if (on) View.INVISIBLE else View.VISIBLE
+        tvClock.visibility = shown
+        findViewById<View>(R.id.bottomBar).visibility = shown
+        val hit = if (on) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.hitRotateCw).visibility = hit
+        findViewById<View>(R.id.hitRotateCcw).visibility = hit
+        if (save) prefs.edit().putBoolean("focusMode", on).apply()
     }
 
     /** 중앙 원(반지름 = 짧은 변의 15%) 안 탭 = 메뉴, 원 밖은 화면 중앙선 기준 위 = 앞장 / 아래 = 뒷장 */
