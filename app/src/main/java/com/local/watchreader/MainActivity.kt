@@ -128,12 +128,6 @@ class MainActivity : Activity() {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val compact = ::kpPad.isInitialized && kpPad.visibility == View.VISIBLE
-            val dpx = resources.displayMetrics.density
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 17f else 19f)
-            tv.minHeight = ((if (compact) 40 else 54) * dpx).toInt()
-            val vp = ((if (compact) 8 else 13) * dpx).toInt()
-            tv.setPadding(tv.paddingLeft, vp, tv.paddingRight, vp)
             tv.text = if (tocMode) chapters[p].title else files[p].let { if (it.isDirectory) "▸ ${it.name}" else "· ${it.name}" }
             return tv
         }
@@ -788,12 +782,10 @@ class MainActivity : Activity() {
         etSearch.setText(cjInput.text())
     }
 
-    /** 패드가 열리면 헤더·검색줄·하단 여백을 줄여 목록이 1~2줄 이상 보이게 한다 */
+    /** 패드를 열고 닫는다. 헤더·검색칸·목록 크기는 그대로, 목록은 남은 높이에서 스크롤 */
     private fun showKeypad(show: Boolean) {
         kpPad.visibility = if (show) View.VISIBLE else View.GONE
         val dp = resources.displayMetrics.density
-        findViewById<View>(R.id.fileHeader).layoutParams.height = ((if (show) 30 else 36) * dp).toInt()
-        searchRow.layoutParams.height = ((if (show) 36 else 44) * dp).toInt()
         filePanel.setPadding(filePanel.paddingLeft, filePanel.paddingTop, filePanel.paddingRight, ((if (show) 8 else 18) * dp).toInt())
         filePanel.requestLayout()
         adapter.notifyDataSetChanged()
