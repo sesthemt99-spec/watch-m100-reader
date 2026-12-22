@@ -107,6 +107,16 @@ class MainActivity : Activity() {
     private lateinit var searchRow: View
     private lateinit var etSearch: android.widget.EditText
     private lateinit var kpPad: View
+    /** 키패드 입력 대상: 0 = 열기 검색, 1 = 본문 검색 */
+    private var padTarget = 0
+    private lateinit var textSearchBar: View
+    private lateinit var etTextSearch: android.widget.EditText
+    private lateinit var tvTsCount: TextView
+    @Volatile private var tsGen = 0
+    private var tsHits: List<Pair<Int, Int>> = emptyList()
+    private var tsIndex = -1
+    private var tsCapped = false
+    private val tsRunnable = Runnable { runTextSearch() }
     private val cjInput = CheonjiinInput()
     private var dir: File? = null
     private var tocMode = false
@@ -177,7 +187,7 @@ class MainActivity : Activity() {
 
         bindTapArea(findViewById(R.id.tapArea))
         findViewById<View>(R.id.zoneLeftEdge).setOnClickListener { setFocusMode(!focusMode) }
-        findViewById<View>(R.id.zoneRightEdge).setOnClickListener { setFocusMode(!focusMode) }
+        findViewById<View>(R.id.zoneRightEdge).setOnClickListener { openTextSearch() }
         findViewById<View>(R.id.hitStatus).setOnClickListener { nextPage() }
 
         tvClock = findViewById(R.id.tvClock)
@@ -510,11 +520,13 @@ class MainActivity : Activity() {
         when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> { if (!panelOpen()) prevPage(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN -> { if (!panelOpen()) nextPage(); return true }
-            KeyEvent.KEYCODE_BACK -> if (panelOpen()) {
-                if (filePanel.visibility == View.VISIBLE && kpPad.visibility == View.VISIBLE) {
-                    showKeypad(false)
-                    return true
-                }
+            KeyEvent.KEYCODE_BACK -> if (kpPad.visibility == View.VISIBLE) {
+                showKeypad(false)
+                return true
+            } else if (textSearchBar.visibility == View.VISIBLE && !panelOpen()) {
+                closeTextSearch()
+                return true
+            } else if (panelOpen()) {
                 if (filePanel.visibility == View.VISIBLE) closeFilePanel()
                 menuPanel.visibility = View.GONE
                 return true
@@ -674,6 +686,7 @@ class MainActivity : Activity() {
                     book = nb
                     chunk = c
                     path = p
+                    closeTextSearch()
                     chapters = emptyList()
                     chaptersPath = null
                     io.execute { old?.close() }
@@ -702,6 +715,7 @@ class MainActivity : Activity() {
         else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     private fun openBrowser() {
+        if (::textSearchBar.isInitialized) closeTextSearch()
         if (hasPermission()) { showBrowser(); return }
         if (Build.VERSION.SDK_INT >= 30) {
             pendingBrowse = true
@@ -773,27 +787,150 @@ class MainActivity : Activity() {
 
     /** 검색어·천지인 입력 상태 초기화 */
     private fun resetSearch(keepPad: Boolean) {
+        if (padTarget == 1) { resetTextQuery(); if (!keepPad) showKeypad(false); return }
         cjInput.clear()
         if (!keepPad) showKeypad(false)
         if (etSearch.text.isNotEmpty()) etSearch.setText("") else if (!tocMode) applyFileFilter()
     }
 
     private fun refreshSearchText() {
-        etSearch.setText(cjInput.text())
+        if (padTarget == 1) {
+            etTextSearch.setText(cjInput.text())
+            scheduleTextSearch()
+        } else {
+            etSearch.setText(cjInput.text())
+        }
     }
 
     /** 패드를 열고 닫는다. 헤더·검색칸·목록 크기는 그대로, 목록은 남은 높이에서 스크롤 */
     private fun showKeypad(show: Boolean) {
         kpPad.visibility = if (show) View.VISIBLE else View.GONE
         val dp = resources.displayMetrics.density
-        filePanel.setPadding(filePanel.paddingLeft, filePanel.paddingTop, filePanel.paddingRight, ((if (show) 8 else 18) * dp).toInt())
+        val base = (18 * dp).toInt()
+        filePanel.setPadding(filePanel.paddingLeft, filePanel.paddingTop, filePanel.paddingRight, base)
+        if (show && padTarget == 0) {
+            // 공용 패드는 화면 하단 오버레이: 파일 목록이 패드 위 공간에서 스크롤되도록 패드 높이만큼 여백
+            kpPad.post {
+                if (kpPad.visibility == View.VISIBLE && padTarget == 0) {
+                    filePanel.setPadding(filePanel.paddingLeft, filePanel.paddingTop, filePanel.paddingRight, kpPad.height + (4 * dp).toInt())
+                }
+            }
+        }
         filePanel.requestLayout()
         adapter.notifyDataSetChanged()
     }
 
+    private fun openKeypadFor(target: Int) {
+        if (padTarget != target) {
+            cjInput.clear()
+            padTarget = target
+        }
+        showKeypad(true)
+    }
+
+    // ---------------------------------------------------------------- 소설 내 단어 검색
+
+    private fun openTextSearch() {
+        if (book == null) { toast("먼저 파일을 여세요"); return }
+        menuPanel.visibility = View.GONE
+        if (textSearchBar.visibility != View.VISIBLE) {
+            textSearchBar.visibility = View.VISIBLE
+            padTarget = 1
+            resetTextQuery()
+        }
+        openKeypadFor(1)
+    }
+
+    private fun closeTextSearch() {
+        if (padTarget == 1) showKeypad(false)
+        resetTextQuery()
+        textSearchBar.visibility = View.GONE
+        padTarget = 0
+    }
+
+    /** 본문 검색어·조합·결과·강조 초기화 */
+    private fun resetTextQuery() {
+        main.removeCallbacks(tsRunnable)
+        tsGen++
+        if (padTarget == 1) cjInput.clear()
+        etTextSearch.setText("")
+        tsHits = emptyList()
+        tsIndex = -1
+        tsCapped = false
+        pageView.setHighlight(null)
+        updateTsCount()
+    }
+
+    private fun scheduleTextSearch() {
+        main.removeCallbacks(tsRunnable)
+        main.postDelayed(tsRunnable, 500)
+    }
+
+    private fun runTextSearch() {
+        val q = etTextSearch.text.toString().trim()
+        val b = book ?: return
+        val gen = ++tsGen
+        if (q.isEmpty()) {
+            tsHits = emptyList(); tsIndex = -1; tsCapped = false
+            pageView.setHighlight(null)
+            updateTsCount()
+            return
+        }
+        tvTsCount.text = "검색 중…"
+        val startChunk = chunk?.index ?: 0
+        val startChar = pageView.currentCharOffset()
+        val max = 3000
+        io.execute {
+            val r = runCatching { b.searchText(q, max) { gen != tsGen } }
+            main.post {
+                if (gen != tsGen || b !== book || isFinishing) return@post
+                r.onSuccess { hits ->
+                    tsHits = hits
+                    tsCapped = hits.size >= max
+                    pageView.setHighlight(q)
+                    tsIndex = if (hits.isEmpty()) -1 else hits.indexOfFirst {
+                        it.first > startChunk || (it.first == startChunk && it.second >= startChar)
+                    }.let { if (it < 0) 0 else it }
+                    updateTsCount()
+                    if (tsIndex >= 0) gotoHit()
+                }.onFailure {
+                    tvTsCount.text = "오류"
+                }
+            }
+        }
+    }
+
+    private fun stepHit(delta: Int) {
+        if (tsHits.isEmpty()) return
+        tsIndex = ((tsIndex + delta) % tsHits.size + tsHits.size) % tsHits.size
+        updateTsCount()
+        gotoHit()
+    }
+
+    private fun gotoHit() {
+        val h = tsHits.getOrNull(tsIndex) ?: return
+        val c = chunk
+        if (c != null && c.index == h.first) pageView.jumpToChar(h.second)
+        else loadChunk(h.first, h.second)
+    }
+
+    private fun updateTsCount() {
+        tvTsCount.text = when {
+            tsHits.isEmpty() -> if (etTextSearch.text.isBlank()) "-" else "0/0"
+            else -> "${tsIndex + 1}/${tsHits.size}${if (tsCapped) "+" else ""}"
+        }
+    }
+
     private fun setupKeypad() {
         kpPad = findViewById(R.id.kpPad)
-        etSearch.setOnClickListener { if (!tocMode) showKeypad(true) }
+        etSearch.setOnClickListener { if (!tocMode) openKeypadFor(0) }
+        textSearchBar = findViewById(R.id.textSearchBar)
+        etTextSearch = findViewById(R.id.etTextSearch)
+        tvTsCount = findViewById(R.id.tvTsCount)
+        etTextSearch.setOnClickListener { openKeypadFor(1) }
+        findViewById<View>(R.id.btnTsClose).setOnClickListener { closeTextSearch() }
+        findViewById<View>(R.id.btnTsPrev).setOnClickListener { stepHit(-1) }
+        findViewById<View>(R.id.btnTsNext).setOnClickListener { stepHit(1) }
         val vowels = mapOf(R.id.kpI to 'I', R.id.kpDot to 'D', R.id.kpEu to 'E')
         for ((id, stroke) in vowels) findViewById<View>(id).setOnClickListener { cjInput.pressVowel(stroke); refreshSearchText() }
         val consonants = listOf(R.id.kpG, R.id.kpN, R.id.kpD, R.id.kpB, R.id.kpS, R.id.kpJ, R.id.kpO)
@@ -1023,6 +1160,25 @@ class TxtBook(file: File) : Closeable {
         return i
     }
 
+    /** 본문 전체에서 단어 검색(대소문자 무시). 결과: (청크 번호, 청크 내 문자 위치). cancelled()가 true면 중단 */
+    fun searchText(query: String, max: Int, cancelled: () -> Boolean): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>()
+        if (query.isEmpty()) return out
+        var i = 0
+        while (out.size < max) {
+            if (cancelled()) return out
+            val c = try { loadChunk(i) } catch (e: IOException) { break }
+            var pos = c.text.indexOf(query, 0, ignoreCase = true)
+            while (pos >= 0 && out.size < max) {
+                out.add(i to pos)
+                pos = c.text.indexOf(query, pos + query.length, ignoreCase = true)
+            }
+            if (i + 1 >= chunkStarts.size) break
+            i++
+        }
+        return out
+    }
+
     fun scanChapters(): List<Chapter> {
         val out = ArrayList<Chapter>()
         var i = 0
@@ -1232,6 +1388,29 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         relayout()
     }
 
+    private var highlight: String? = null
+
+    /** 검색어 강조(null 이면 해제) */
+    fun setHighlight(q: String?) {
+        if (q == highlight) return
+        if (layout != null) pendingChar = currentCharOffset()
+        highlight = q
+        relayout()
+    }
+
+    /** 같은 청크 안에서 문자 위치가 있는 페이지로 이동 */
+    fun jumpToChar(off: Int) {
+        val l = layout ?: return
+        if (text.isEmpty()) return
+        val line = l.getLineForOffset(off.coerceIn(0, text.length))
+        val np = pageLines.indexOfLast { it <= line }.coerceAtLeast(0)
+        if (np != page) {
+            page = np
+            invalidate()
+            pageChangedListener?.invoke()
+        }
+    }
+
     fun setContent(t: String, target: Int) {
         text = t
         layout = null
@@ -1272,6 +1451,14 @@ class PageView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         if (w <= 0 || h <= 0) return
         val sp = SpannableString(text)
         if (text.isNotEmpty()) sp.setSpan(paraSpan, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        val hl = highlight
+        if (!hl.isNullOrEmpty()) {
+            var pos = text.indexOf(hl, 0, ignoreCase = true)
+            while (pos >= 0) {
+                sp.setSpan(android.text.style.BackgroundColorSpan(0x996B5A00.toInt()), pos, pos + hl.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                pos = text.indexOf(hl, pos + hl.length, ignoreCase = true)
+            }
+        }
         val l = StaticLayout.Builder.obtain(sp, 0, sp.length, paint, w)
             .setLineSpacing(lineExtraPx, 1.06f)
             .setIncludePad(false)
