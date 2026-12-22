@@ -498,13 +498,18 @@ class MainActivity : Activity() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 if (panelOpen()) return true
+                // 천지인 패드가 열려 있으면 패드 밖 탭은 소비만 하고 무시(메뉴·페이지 넘김 없음)
+                if (kpPad.visibility == View.VISIBLE) return true
                 val cx = area.width / 2f
                 val cy = area.height / 2f
                 val r = minOf(area.width, area.height) * 0.15f
                 val dx = e.x - cx
                 val dy = e.y - cy
                 when {
-                    dx * dx + dy * dy <= r * r -> showMenu()
+                    dx * dx + dy * dy <= r * r -> {
+                        // 본문 검색 바가 열려 있는 동안에는 가운데 원으로 메뉴를 열지 않음
+                        if (textSearchBar.visibility != View.VISIBLE) showMenu()
+                    }
                     e.y < cy -> prevPage()
                     else -> nextPage()
                 }
@@ -928,6 +933,10 @@ class MainActivity : Activity() {
         etTextSearch = findViewById(R.id.etTextSearch)
         tvTsCount = findViewById(R.id.tvTsCount)
         etTextSearch.setOnClickListener { openKeypadFor(1) }
+        kpPad.isSoundEffectsEnabled = false
+        textSearchBar.isSoundEffectsEnabled = false
+        kpPad.setOnClickListener { }          // 패드 빈 공간 터치 소비
+        textSearchBar.setOnClickListener { }  // 검색 바 빈 공간 터치 소비
         findViewById<View>(R.id.btnTsClose).setOnClickListener { closeTextSearch() }
         findViewById<View>(R.id.btnTsPrev).setOnClickListener { stepHit(-1) }
         findViewById<View>(R.id.btnTsNext).setOnClickListener { stepHit(1) }
